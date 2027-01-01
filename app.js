@@ -7,7 +7,7 @@ const store = {
 };
 const MODES = {
   practice: { name: '연습', desc: '조각에 순서 번호가 보여요' },
-  challenge: { name: '도전', desc: '번호 없이, 막히면 힌트를 써요' },
+  challenge: { name: '도전', desc: '번호 없이 시작하고, 막히면 숫자나 힌트를 봐요' },
   master: { name: '마스터', desc: '힌트 없이 기록에 도전해요' },
 };
 let best = store.get('best', {});
@@ -160,7 +160,7 @@ function edit(id) {
 /* ---------- 게임 ---------- */
 function start(g) {
   const begin = () => {
-    game = { base: 1, ...g, cells: Engine.shuffle(g.cols, g.rows, g.items.map(i => i.t)), moves: 0, time: 0, hints: 0 };
+    game = { base: 1, ...g, cells: Engine.shuffle(g.cols, g.rows, g.items.map(i => i.t)), moves: 0, time: 0, hints: 0, nums: g.mode === 'practice' };
     game.active = game.cells.indexOf(-1);
     store.set('game', game); go('#/play');
   };
@@ -177,14 +177,15 @@ function play() {
     <div class="stats"><span>시간 <b id="time"></b></span><span>이동 <b id="moves"></b></span></div>
     <div class="stage"><div class="tray"><div class="board" tabindex="0" role="group" aria-label="퍼즐 판. 방향키로 조각을 밀 수 있어요"></div></div></div>
     <div class="row tools">
-      ${m !== 'master' ? '<button class="btn plain" id="hint">힌트</button>' : ''}
+      ${m === 'practice' || m === 'challenge' ? '<button class="btn plain" id="nums">숫자</button>' : ''}
+      ${m !== 'master' ? '<button class="btn plain" id="hint" aria-pressed="false">힌트</button>' : ''}
       ${m === 'practice' || m === 'challenge' ? '<button class="btn plain" id="peek">순서 보기</button>' : ''}
       <button class="btn plain" id="again">다시 섞기</button></div></div>`;
   const board = $('.board');
   tiles = g.items.map((it, i) => {
     const d = document.createElement('button');
     d.type = 'button'; d.tabIndex = -1; d.className = 'tile'; d.dataset.i = i;
-    d.innerHTML = `<span>${esc(it.t)}</span>${m === 'practice' ? `<small>${g.base + i}</small>` : ''}`;
+    d.innerHTML = `<span>${esc(it.t)}</span>${m !== 'number' ? `<small>${g.base + i}</small>` : ''}`;
     board.append(d); return d;
   });
   layout(); paint();
@@ -192,7 +193,12 @@ function play() {
   board.focus({ preventScroll: true });
 
   bindBoard(board, (i, dir) => move(g.cells.indexOf(i), dir));
-  if ($('#hint')) $('#hint').onclick = hint;
+  if ($('#hint')) $('#hint').onclick = () => answer(!$('.answer'));
+  if ($('#nums')) $('#nums').onclick = () => {
+    g.nums = !g.nums;
+    if (g.nums && m === 'challenge') g.hints++;
+    answer(false); paint(); store.set('game', g);
+  };
   if ($('#peek')) $('#peek').onclick = () => {
     if (m === 'challenge') g.hints++;
     show(`<h2>순서 보기</h2><ol class="order">${orderRows(g.items, g.base)}</ol><button class="btn" data-close>퍼즐로 돌아가기</button>`);
@@ -247,8 +253,9 @@ function tutorial(n = 0) {
   if (!L) {
     app.innerHTML = `<div class="page">${head('게임 방법', '#/')}${steps}<h2>순서는 이렇게 외워요</h2>
       <ol class="order guide"><li><b>1</b><strong>연습</strong><span>번호를 보면서 순서를 익혀요</span></li>
-      <li><b>2</b><strong>도전</strong><span>번호 없이 맞추고, 막히면 힌트를 눌러요</span></li>
+      <li><b>2</b><strong>도전</strong><span>번호 없이 맞추고, 막히면 숫자나 힌트를 눌러요</span></li>
       <li><b>3</b><strong>마스터</strong><span>힌트 없이 기록에 도전해요</span></li></ol>
+      <p class="lead"><b>숫자</b>를 누르면 조각마다 몇 번째인지 보여요.<br><b>힌트</b>를 누르면 완성된 모습이 판 위에 겹쳐 보여요.</p>
       <p class="lead">하던 퍼즐은 자동으로 저장돼서 언제든 이어서 할 수 있어요.</p>
       <div class="row"><a class="btn" href="#/set/planets">태양계 행성부터 시작</a><a class="btn plain" href="#/">처음 화면으로</a></div></div>`;
     return;
@@ -312,26 +319,27 @@ function layout() {
 function fit(text, w, h) {
   const units = [...text].reduce((a, c) => a + (c.charCodeAt(0) > 0x2e80 || (c >= 'ㄱ' && c <= 'ㅣ') ? 1 : 0.7), 0);
   let size = 0;
-  for (let k = 1; k <= (units > 6 ? 4 : 1); k++)
+  for (let k = 1; k <= (units > 7 ? 4 : 1); k++)
     size = Math.max(size, Math.min((w * 0.8) / (units / k + (k > 1 ? 0.8 : 0)), (h * 0.74) / (k * 1.15), h * 0.5));
   return Math.max(8, Math.floor(size));
 }
 
 function paint() {
-  const g = game, showRight = g.mode === 'number' || g.mode === 'practice';
+  const g = game, showRight = g.mode === 'number' || g.nums;
+  $('.board').classList.toggle('nums', !!g.nums);
+  $('#nums')?.setAttribute('aria-pressed', !!g.nums);
   g.cells.forEach((c, pos) => {
     if (c < 0) return;
     const t = tiles[c];
     t.style.transform = `translate(calc(var(--cw) * ${pos % g.cols}), calc(var(--ch) * ${Math.floor(pos / g.cols)}))`;
     t.classList.toggle('right', showRight && pos < g.items.length && g.items[c].t === g.items[pos].t);
-    t.classList.remove('hint');
   });
-  $('.target')?.remove();
   $('#time').textContent = clock(g.time); $('#moves').textContent = g.moves;
 }
 
 function move(pos, dir) {
   const g = game; if (!g || pos < 0) return;
+  answer(false);
   const r = Engine.slide(g.cells, pos, g.cols, g.rows, dir);
   if (!r) return;
   g.cells = r.cells; g.moves += r.moved; g.active = r.blank;
@@ -339,18 +347,24 @@ function move(pos, dir) {
   if (Engine.solved(g.cells, g.items.map(i => i.t))) finish(); else store.set('game', g);
 }
 
-function hint() {
-  const g = game, at = g.items.findIndex((it, i) => g.cells[i] < 0 || g.items[g.cells[i]].t !== it.t);
-  if (at < 0) return;
-  g.hints++; paint();
-  // 같은 글자가 여럿이면 아직 제자리에 없는 조각을 고른다
-  const from = g.cells.findIndex((c, i) => c >= 0 && g.items[c].t === g.items[at].t && !(i < g.items.length && g.items[i].t === g.items[c].t));
-  tiles[g.cells[from]].classList.add('hint');
-  const d = document.createElement('i');
-  d.className = 'target';
-  d.style.transform = `translate(calc(var(--cw) * ${at % g.cols}), calc(var(--ch) * ${Math.floor(at / g.cols)}))`;
+// 각 자리에 들어갈 정답을 판 위에 겹쳐 보여준다. 판이나 버튼을 다시 누르면 사라진다
+function answer(on) {
+  const g = game;
+  $('.answer')?.remove();
+  $('#hint')?.setAttribute('aria-pressed', on);
+  if (!on) return;
+  g.hints++; store.set('game', g);
+  const d = document.createElement('div');
+  d.className = 'answer';
+  d.style.gridTemplateColumns = `repeat(${g.cols},var(--cw))`;
+  d.innerHTML = g.items.map((it, i) => {
+    const c = g.cells[i], ok = c >= 0 && g.items[c].t === it.t;
+    return `<div class="${ok ? 'ok' : ''}" style="font-size:${tiles[i].style.fontSize}"><span>${esc(it.t)}</span>${g.mode !== 'number' ? `<small>${g.base + i}</small>` : ''}</div>`;
+  }).join('') + '<div class="empty">빈칸</div>'.repeat(g.cells.length - g.items.length);
+  d.onpointerdown = e => e.stopPropagation();
+  d.onclick = e => { e.stopPropagation(); answer(false); };
   $('.board').append(d);
-  $('#live').textContent = `${g.base + at}번째 자리에 ${g.items[at].t} 조각을 옮기세요`;
+  $('#live').textContent = '정답 순서: ' + g.items.map(i => i.t).join(', ');
 }
 
 function finish() {
