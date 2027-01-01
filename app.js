@@ -18,7 +18,8 @@ let ticking = null;
 
 // 이름, 하늘, 땅, 언덕, 버튼 옆면
 const THEMES = { blue: ['하늘', '#bfe8ff', '#8ddb78', '#b3eaa0', '#86bcdc'], green: ['숲', '#d9f5c9', '#66c38a', '#96dcab', '#9cc98b'], plum: ['벚꽃', '#ffe0ea', '#f9a9c3', '#fcc6d7', '#e0a9ba'] };
-const opt = { sound: false, stats: true, right: true, theme: 'blue', name: '', ...store.get('opt', {}) };
+const opt = { music: 'off', fx: 'off', stats: true, right: true, theme: 'blue', name: '', ...store.get('opt', {}) };
+if ('sound' in opt) { if (opt.sound) opt.fx = 'wood'; delete opt.sound; }   // 예전 효과음 켜기/끄기 설정
 // 톱니바퀴 모양: 톱니 8개
 const GEAR = Array.from({ length: 32 }, (_, i) => {
   const a = (i - 1.5) * Math.PI / 16, q = i % 4 < 2 ? 10.4 : 7.6;
@@ -29,21 +30,9 @@ function applyOptions() {
   for (const [k, v] of Object.entries({ sky, ground, hill, side })) st.setProperty('--' + k, v);
   $('meta[name=theme-color]').content = sky;
   document.body.classList.toggle('nostats', !opt.stats);
+  Sound.setMusic(opt.music);
 }
-let audio = null;
-function sound(notes) {
-  if (!opt.sound) return;
-  try {
-    audio ||= new (window.AudioContext || window.webkitAudioContext)();
-    audio.resume();
-    notes.forEach((f, i) => {
-      const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime + i * 0.11;
-      o.type = 'triangle'; o.frequency.value = f;
-      v.gain.setValueAtTime(0.25, t); v.gain.exponentialRampToValueAtTime(0.001, t + (notes.length > 1 ? 0.3 : 0.07));
-      o.connect(v).connect(audio.destination); o.start(t); o.stop(t + 0.32);
-    });
-  } catch { /* 소리를 낼 수 없는 기기 */ }
-}
+const sound = done => Sound.fx(opt.fx, done);
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
@@ -81,8 +70,8 @@ function home() {
   const done = Object.keys(best).filter(k => k.startsWith('n-')).length;
   app.innerHTML = `<div class="home">
     <a class="back gear" href="#/settings" aria-label="설정"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="${GEAR}"/><circle cx="12" cy="12" r="3.2"/></svg></a>
-    <h1 class="sr">순서 퍼즐</h1>
-    <div class="logo">${scene('순서퍼즐')}</div>
+    <h1 class="sr">차례차례</h1>
+    <div class="logo">${scene('차례차례')}</div>
     <div class="page">
     ${game ? `<a class="card resume" href="#/play"><strong>이어하기</strong><span>${esc(game.title)} · ${clock(game.time)}</span></a>` : ''}
     <a class="card big c1" href="#/numbers">${PICS.numbers}<strong>숫자 퍼즐</strong><span>2x2부터 10x10까지 · ${done}/81 완성</span></a>
@@ -94,9 +83,13 @@ function home() {
 
 function settings() {
   const sw = (k, name, desc) => `<label class="switch"><span><strong>${name}</strong><small>${desc}</small></span><input type="checkbox" role="switch" data-k="${k}" ${opt[k] ? 'checked' : ''}></label>`;
+  const picks = (k, title, list) => `<fieldset><legend>${title}</legend><div class="picks">${[['off', { name: '끄기', desc: '소리가 나지 않아요' }], ...Object.entries(list)].map(([v, o]) =>
+    `<label><input type="radio" name="${k}" value="${v}" ${opt[k] === v ? 'checked' : ''}><span><strong>${o.name}</strong><small>${o.desc}</small></span></label>`).join('')}</div></fieldset>`;
   app.innerHTML = `<div class="page">${head('설정', '#/')}
-    <div class="panel">${sw('sound', '효과음', '조각을 밀 때와 완성할 때 소리가 나요')}
-    ${sw('stats', '시간과 이동 횟수', '끄면 게임 화면에서 숨겨요')}
+    ${picks('music', '배경음악', Sound.SONGS)}
+    ${picks('fx', '효과음', Sound.FX)}
+    <p class="tip">누르면 바로 들어볼 수 있어요. 소리가 안 나면 휴대폰이 무음인지 확인해 주세요.</p>
+    <div class="panel">${sw('stats', '시간과 이동 횟수', '끄면 게임 화면에서 숨겨요')}
     ${sw('right', '제자리 조각 표시', '맞는 자리에 온 조각을 노랗게 보여줘요')}</div>
     <fieldset><legend>배경색</legend><div class="themes">${Object.entries(THEMES).map(([k, t]) =>
       `<label style="background:linear-gradient(${t[1]} 55%, ${t[2]} 55%)"><input type="radio" name="theme" value="${k}" ${opt.theme === k ? 'checked' : ''}>${t[0]}</label>`).join('')}</div></fieldset>
@@ -105,10 +98,11 @@ function settings() {
     <p class="tip">기록은 이 기기에만 저장돼요. 기록을 지워도 나만의 퍼즐은 남아 있어요.</p></div>`;
   $('.page').onchange = e => {
     const i = e.target;
-    if (i.name === 'theme') opt.theme = i.value; else opt[i.dataset.k] = i.checked;
+    if (i.name) opt[i.name] = i.value; else opt[i.dataset.k] = i.checked;
     store.set('opt', opt); applyOptions();
-    if (i.dataset.k === 'sound') sound([660]);
   };
+  // 이미 고른 효과음도 다시 누르면 들려준다
+  $('.page').onclick = e => { if (e.target.name === 'fx') Sound.fx(e.target.value); };
   $('#wipe').onclick = () => ask('완성 표시, 최고 기록, 순위를 모두 지울까요? 되돌릴 수 없어요.', '지우기', () => {
     best = {}; ranks = {}; store.set('best', best); store.set('ranks', ranks); settings();
   });
@@ -406,7 +400,7 @@ function tutorial(n = 0) {
   const act = (i, dir) => {
     if (Engine.solved(cells, L.labels) || (L.only !== undefined && i !== L.only)) return;
     const r = Engine.slide(cells, cells.indexOf(i), cols, rows, dir);
-    if (r) { cells = r.cells; draw(); }
+    if (r) { cells = r.cells; draw(); sound(Engine.solved(cells, L.labels)); }
   };
   bindBoard(board, act);
   board.onkeydown = e => {
@@ -477,7 +471,7 @@ function move(pos, dir) {
   const r = Engine.slide(g.cells, pos, g.cols, g.rows, dir);
   if (!r) return;
   g.cells = r.cells; g.moves += r.moved; g.active = r.blank;
-  paint(); sound([420]);
+  paint(); sound();
   if (Engine.solved(g.cells, g.items.map(i => i.t))) finish(); else store.set('game', g);
 }
 
@@ -516,7 +510,7 @@ function finish() {
   table.list.push(entry);
   store.set('ranks', ranks);
   $('.board').classList.add('won');
-  sound([523, 659, 784, 1047]);
+  sound(true);
   tiles.forEach((t, i) => { t.style.setProperty('--d', i * Math.min(40, 900 / tiles.length) + 'ms'); });
   const names = Object.keys(MODES), next = names[names.indexOf(g.mode) + 1];
   setTimeout(() => {
@@ -544,7 +538,7 @@ function finish() {
       // 나만의 퍼즐은 다른 기기에 없으므로 첫 화면 주소를 보낸다
       const shared = g.mode === 'number' || !custom.some(c => c.id === g.key.split(/[:|]/)[0]);
       const url = location.href.split('#')[0] + (shared ? g.back : '');
-      const text = `순서 퍼즐 '${full}'에서 ${num(entry.score)}점! (${clock(g.time)}, ${g.moves}번 이동) 내 기록을 넘어 봐!`;
+      const text = `차례차례 '${full}'에서 ${num(entry.score)}점! (${clock(g.time)}, ${g.moves}번 이동) 내 기록을 넘어 봐!`;
       try {
         if (navigator.share) await navigator.share({ text, url });
         else { await navigator.clipboard.writeText(`${text}\n${url}`); e.target.textContent = '복사했어요'; }
