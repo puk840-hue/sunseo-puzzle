@@ -1,0 +1,43 @@
+name: 아이폰 앱 빌드 확인
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: 빌드
+        run: |
+          xcodebuild -version
+          set -o pipefail
+          xcodebuild -project ios/Charye.xcodeproj -scheme Charye -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error|warning|BUILD" | tail -30
+      - name: 실행
+        run: |
+          app=out/Build/Products/Release-iphonesimulator/Charye.app
+          ls "$app" "$app/www"
+          id=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[67]" | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b >/dev/null
+          xcrun simctl install "$id" "$app"
+          xcrun simctl launch "$id" com.charyecharye.puzzle
+          sleep 20
+          xcrun simctl io "$id" screenshot first.png
+          data=$(xcrun simctl get_app_container "$id" com.charyecharye.puzzle data)
+          saved="$data/Library/Application Support/save.json"
+          cat "$saved"; grep -q seen "$saved"
+          xcrun simctl terminate "$id" com.charyecharye.puzzle
+          echo '{"seen":"true","opt":"{\"theme\":\"plum\"}","best":"{\"n-2x2\":{\"time\":3,\"moves\":4}}"}' > "$saved"
+          xcrun simctl launch "$id" com.charyecharye.puzzle
+          sleep 8
+          xcrun simctl io "$id" screenshot second.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result
+          path: |
+            *.png
+            build.log

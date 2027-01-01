@@ -1,9 +1,17 @@
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+// 아이폰 앱 안에서는 진동, 알림, 공유, 저장을 앱에 맡긴다. 웹에서는 null
+const native = window.webkit?.messageHandlers?.app ?? null;
+const tell = (type, data = {}) => native?.postMessage({ type, ...data });
+const HOME = 'https://puk840-hue.github.io/sunseo-puzzle/';
 const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem('seq:' + k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('seq:' + k, JSON.stringify(v)); } catch { /* 저장 공간 없음 */ } },
+  get(k, d) { try { return JSON.parse((native ? window.SAVED?.[k] : localStorage.getItem('seq:' + k)) ?? null) ?? d; } catch { return d; } },
+  set(k, v) {
+    const s = JSON.stringify(v);
+    if (native) { (window.SAVED ||= {})[k] = s; return tell('save', { key: k, value: s }); }
+    try { localStorage.setItem('seq:' + k, s); } catch { /* 저장 공간 없음 */ }
+  },
 };
 const MODES = {
   practice: { name: '연습', desc: '조각에 순서 번호가 보여요' },
@@ -18,7 +26,7 @@ let ticking = null;
 
 // 이름, 하늘, 땅, 언덕, 버튼 옆면
 const THEMES = { blue: ['하늘', '#bfe8ff', '#8ddb78', '#b3eaa0', '#86bcdc'], green: ['숲', '#d9f5c9', '#66c38a', '#96dcab', '#9cc98b'], plum: ['벚꽃', '#ffe0ea', '#f9a9c3', '#fcc6d7', '#e0a9ba'] };
-const opt = { music: 'off', fx: 'off', stats: true, right: true, theme: 'blue', name: '', ...store.get('opt', {}) };
+const opt = { music: 'off', fx: 'off', buzz: true, remind: false, remindAt: '19:00', stats: true, right: true, theme: 'blue', name: '', ...store.get('opt', {}) };
 if ('sound' in opt) { if (opt.sound) opt.fx = 'wood'; delete opt.sound; }   // 예전 효과음 켜기/끄기 설정
 // 톱니바퀴 모양: 톱니 8개
 const GEAR = Array.from({ length: 32 }, (_, i) => {
@@ -29,10 +37,17 @@ function applyOptions() {
   const [, sky, ground, hill, side] = THEMES[opt.theme] || THEMES.blue, st = document.documentElement.style;
   for (const [k, v] of Object.entries({ sky, ground, hill, side })) st.setProperty('--' + k, v);
   $('meta[name=theme-color]').content = sky;
+  tell('color', { sky });
   document.body.classList.toggle('nostats', !opt.stats);
   Sound.setMusic(opt.music);
 }
-const sound = done => Sound.fx(opt.fx, done);
+const sound = done => { Sound.fx(opt.fx, done); if (opt.buzz) tell('buzz', { done: !!done }); };
+
+window.remindDenied = () => {
+  opt.remind = false; store.set('opt', opt);
+  if (location.hash === '#/settings') settings();
+  show('<p>알림이 꺼져 있어요. 아이폰 설정 → 알림 → 차례차례에서 알림을 허용해 주세요.</p><button class="btn" data-close>확인</button>');
+};
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
@@ -70,7 +85,7 @@ function home() {
   const done = Object.keys(best).filter(k => k.startsWith('n-')).length;
   app.innerHTML = `<div class="home">
     <a class="back gear" href="#/settings" aria-label="설정"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="${GEAR}"/><circle cx="12" cy="12" r="3.2"/></svg></a>
-    <h1 class="sr">차례차례</h1>
+    <h1 class="sr">차례차례 퍼즐</h1>
     <div class="logo">${scene('차례차례')}</div>
     <div class="page">
     ${game ? `<a class="card resume" href="#/play"><strong>이어하기</strong><span>${esc(game.title)} · ${clock(game.time)}</span></a>` : ''}
@@ -89,16 +104,22 @@ function settings() {
     ${picks('music', '배경음악', Sound.SONGS)}
     ${picks('fx', '효과음', Sound.FX)}
     <p class="tip">누르면 바로 들어볼 수 있어요. 소리가 안 나면 휴대폰이 무음인지 확인해 주세요.</p>
+    ${native ? `<div class="panel">${sw('buzz', '진동', '조각을 밀 때와 완성할 때 살짝 울려요')}
+      ${sw('remind', '복습 알림', '매일 정한 시간에 알려드려요')}
+      <label class="switch" id="at" ${opt.remind ? '' : 'hidden'}><span><strong>알림 시간</strong></span><input type="time" data-k="remindAt" value="${esc(opt.remindAt)}"></label></div>` : ''}
     <div class="panel">${sw('stats', '시간과 이동 횟수', '끄면 게임 화면에서 숨겨요')}
     ${sw('right', '제자리 조각 표시', '맞는 자리에 온 조각을 노랗게 보여줘요')}</div>
     <fieldset><legend>배경색</legend><div class="themes">${Object.entries(THEMES).map(([k, t]) =>
       `<label style="background:linear-gradient(${t[1]} 55%, ${t[2]} 55%)"><input type="radio" name="theme" value="${k}" ${opt.theme === k ? 'checked' : ''}>${t[0]}</label>`).join('')}</div></fieldset>
     <a class="btn plain" href="#/tutorial">게임 방법 배우기</a>
     <button class="btn" id="wipe" ${Object.keys(best).length ? '' : 'disabled'}>기록 모두 지우기</button>
-    <p class="tip">기록은 이 기기에만 저장돼요. 기록을 지워도 나만의 퍼즐은 남아 있어요.</p></div>`;
+    <p class="tip">기록은 이 기기에만 저장돼요. 기록을 지워도 나만의 퍼즐은 남아 있어요.</p>
+    <div class="row links"><a href="privacy.html">개인정보처리방침</a><a href="support.html">도움말과 문의</a></div></div>`;
   $('.page').onchange = e => {
     const i = e.target;
-    if (i.name) opt[i.name] = i.value; else opt[i.dataset.k] = i.checked;
+    if (i.name || i.type === 'time') opt[i.name || i.dataset.k] = i.value || '19:00'; else opt[i.dataset.k] = i.checked;
+    if (/^remind/.test(i.dataset.k || '')) { $('#at').hidden = !opt.remind; tell('remind', { on: opt.remind, at: opt.remindAt }); }
+    if (i.dataset.k === 'buzz' && opt.buzz) tell('buzz', { done: false });
     store.set('opt', opt); applyOptions();
   };
   // 이미 고른 효과음도 다시 누르면 들려준다
@@ -540,10 +561,11 @@ function finish() {
     $('[data-share]', dlg).onclick = async e => {
       // 나만의 퍼즐은 다른 기기에 없으므로 첫 화면 주소를 보낸다
       const shared = g.mode === 'number' || !custom.some(c => c.id === g.key.split(/[:|]/)[0]);
-      const url = location.href.split('#')[0] + (shared ? g.back : '');
-      const text = `차례차례 '${full}'에서 ${num(entry.score)}점! (${clock(g.time)}, ${g.moves}번 이동) 내 기록을 넘어 봐!`;
+      const url = (native ? HOME : location.href.split('#')[0]) + (shared ? g.back : '');
+      const text = `차례차례 퍼즐 '${full}'에서 ${num(entry.score)}점! (${clock(g.time)}, ${g.moves}번 이동) 내 기록을 넘어 봐!`;
       try {
-        if (navigator.share) await navigator.share({ text, url });
+        if (native) tell('share', { text, url });
+        else if (navigator.share) await navigator.share({ text, url });
         else { await navigator.clipboard.writeText(`${text}\n${url}`); e.target.textContent = '복사했어요'; }
       } catch (err) { if (err.name !== 'AbortError') e.target.textContent = '공유할 수 없어요'; }
     };
