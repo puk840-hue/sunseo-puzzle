@@ -4,7 +4,7 @@
 
 ## 1. 준비
 1. 맥의 App Store에서 **Xcode**를 설치해요(26 이상).
-2. [애플 개발자 프로그램](https://developer.apple.com/programs/enroll/)에 가입해요(1년 99달러). 개인으로 가입하면 본명이 판매자 이름으로 공개돼요.
+2. [애플 개발자 계정](https://developer.apple.com/account)에 로그인해서 멤버십이 만료되지 않았는지 봐요. 개인 계정이면 본명이 판매자 이름으로 공개돼요.
 3. [저장소](https://github.com/puk840-hue/sunseo-puzzle)에서 초록색 **Code → Download ZIP**을 누르고 압축을 풀어요. `ios` 폴더만 따로 옮기면 안 돼요. 게임 파일이 바깥 폴더에 있어요.
 
 ## 2. 내 아이폰에서 먼저 해보기
