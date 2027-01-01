@@ -328,17 +328,18 @@ function play() {
 function bindBoard(board, onMove) {
   let down = null, swiped = false;
   board.onpointerdown = e => {
+    if (down && !e.isPrimary) return;   // 둘째 손가락은 첫 손가락의 밀기를 방해하지 않는다
     const t = e.target.closest('.tile'); swiped = false;
-    down = t && { i: +t.dataset.i, x: e.clientX, y: e.clientY };
+    down = t && { id: e.pointerId, i: +t.dataset.i, x: e.clientX, y: e.clientY };
   };
   board.onpointermove = e => {
-    if (!down || swiped) return;
+    if (!down || swiped || e.pointerId !== down.id) return;
     const dx = e.clientX - down.x, dy = e.clientY - down.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 14) return;
     swiped = true;
     onMove(down.i, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U'));
   };
-  board.onpointerup = board.onpointercancel = () => { down = null; };
+  board.onpointerup = board.onpointercancel = e => { if (down && e.pointerId === down.id) down = null; };
   board.onclick = e => {
     const t = e.target.closest('.tile');
     if (t && !swiped) onMove(+t.dataset.i);
@@ -477,7 +478,7 @@ function move(pos, dir) {
 
 // 각 자리에 들어갈 정답을 판 위에 겹쳐 보여준다. 판이나 버튼을 다시 누르면 사라진다
 function answer(on) {
-  const g = game;
+  const g = game; if (!g) return;
   $('.answer')?.remove();
   $('#hint')?.setAttribute('aria-pressed', on);
   if (!on) return;
@@ -509,12 +510,14 @@ function finish() {
   table.title = full;
   table.list.push(entry);
   store.set('ranks', ranks);
-  $('.board').classList.add('won');
+  const board = $('.board');
+  board.classList.add('won');
+  document.querySelectorAll('.tools button').forEach(b => { b.disabled = true; });   // 완성 창이 뜰 때까지 누르지 못하게
   sound(true);
   tiles.forEach((t, i) => { t.style.setProperty('--d', i * Math.min(40, 900 / tiles.length) + 'ms'); });
   const names = Object.keys(MODES), next = names[names.indexOf(g.mode) + 1];
   setTimeout(() => {
-    if (location.hash !== '#/play') return;
+    if (!board.isConnected) return;   // 그사이 다른 화면으로 갔다
     show(`${confetti()}<div class="hero">${palSvg('짱', ['red', 'yellow', 'green', 'blue'][g.items.length % 4], 'cheer')}<h2>완성!</h2></div>
       <p class="score"><b>${num(entry.score)}</b>점</p>
       <p class="result"><span>시간 <b>${clock(g.time)}</b></span><span>이동 <b>${g.moves}</b></span>${g.mode !== 'master' ? `<span>힌트 <b>${g.hints}</b></span>` : ''}</p>
@@ -567,7 +570,7 @@ dlg.oncancel = e => { if (dlg.dataset.stay) e.preventDefault(); };
 
 addEventListener('keydown', e => {
   const dir = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D' }[e.key];
-  if (!dir || !game || dlg.open || location.hash !== '#/play') return;
+  if (!dir || !game || dlg.open || location.hash !== '#/play' || !$('.play')) return;
   e.preventDefault();
   const from = Engine.neighbor(game.active, { L: 'R', R: 'L', U: 'D', D: 'U' }[dir], game.cols, game.rows);
   if (from < 0) return;
