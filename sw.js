@@ -1,5 +1,5 @@
 // 온라인이면 최신 파일, 오프라인이면 저장해 둔 파일
-const CACHE = 'seq-puzzle-v5';
+const CACHE = 'seq-puzzle-v6';
 const FILES = ['./', 'index.html', 'style.css', 'sets.js', 'engine.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()

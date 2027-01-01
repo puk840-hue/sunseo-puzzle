@@ -140,7 +140,22 @@ function learn(level) {
   const tab = (k, name) => `<a href="#/learn${k ? '/' + k : ''}" ${(LEVELS[level] ? level : '') === k ? 'aria-current="page"' : ''}>${name}</a>`;
   app.innerHTML = `<div class="page">${head('순서 외우기', '#/')}
     <nav class="tabs" aria-label="학교급">${tab('', '전체')}${Object.entries(LEVELS).map(([k, v]) => tab(k, v)).join('')}</nav>
-    ${groups.map(g => `<h2>${g}</h2><div class="list">${list.filter(s => s.group === g).map(setCard).join('')}</div>`).join('')}</div>`;
+    <input id="find" type="search" aria-label="찾기" placeholder="찾기 (예: 조선, 행성, 음악)">
+    ${groups.map(g => `<section data-g="${g}"><h2>${g}</h2><div class="list">${list.filter(s => s.group === g).map(setCard).join('')}</div></section>`).join('')}
+    <p class="lead" id="none" hidden>찾는 세트가 없어요. '나만의 퍼즐'에서 직접 만들 수 있어요.</p></div>`;
+  $('#find').oninput = e => {
+    const q = e.target.value.trim().toLowerCase();
+    let any = false;
+    for (const sec of app.querySelectorAll('section')) {
+      let hit = false;
+      for (const c of sec.querySelectorAll('.card')) {
+        c.hidden = !(sec.dataset.g + c.textContent).toLowerCase().includes(q);
+        hit ||= !c.hidden;
+      }
+      sec.hidden = !hit; any ||= hit;
+    }
+    $('#none').hidden = any;
+  };
 }
 
 function rankPage(key) {
