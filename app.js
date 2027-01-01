@@ -136,25 +136,45 @@ const setCard = s => `<a class="card" href="#/set/${s.id}"><strong>${esc(s.title
 const LEVELS = { 초: '초등', 중: '중등', 고: '고등' };
 function learn(level) {
   const list = SETS.filter(s => !LEVELS[level] || s.level === level);
-  const groups = [...new Set(list.map(s => s.group))];
+  const groups = GROUPS.filter(g => list.some(s => s.group === g));
+  const open = new Set(store.get('open', []));
   const tab = (k, name) => `<a href="#/learn${k ? '/' + k : ''}" ${(LEVELS[level] ? level : '') === k ? 'aria-current="page"' : ''}>${name}</a>`;
   app.innerHTML = `<div class="page">${head('순서 외우기', '#/')}
     <nav class="tabs" aria-label="학교급">${tab('', '전체')}${Object.entries(LEVELS).map(([k, v]) => tab(k, v)).join('')}</nav>
     <input id="find" type="search" aria-label="찾기" placeholder="찾기 (예: 조선, 행성, 음악)">
-    ${groups.map(g => `<section data-g="${g}"><h2>${g}</h2><div class="list">${list.filter(s => s.group === g).map(setCard).join('')}</div></section>`).join('')}
+    <div class="bar"><span>모두 ${list.length}가지</span><button id="all"></button></div>
+    ${groups.map(g => {
+      const sets = list.filter(s => s.group === g), done = sets.filter(s => Object.keys(MODES).some(m => best[`${s.id}|${m}`])).length;
+      return `<details class="group" data-g="${g}"><summary><strong>${g}</strong><span>${done ? `${done}/${sets.length} 완성` : `${sets.length}가지`}</span></summary>
+        <div class="list">${sets.map(setCard).join('')}</div></details>`;
+    }).join('')}
     <p class="lead" id="none" hidden>찾는 세트가 없어요. '나만의 퍼즐'에서 직접 만들 수 있어요.</p></div>`;
+  const secs = [...app.querySelectorAll('.group')];
+  const label = () => { $('#all').textContent = secs.every(d => d.open) ? '모두 접기' : '모두 펴기'; };
+  const restore = () => { for (const d of secs) d.open = open.has(d.dataset.g); label(); };
+  const save = () => {
+    for (const d of secs) open[d.open ? 'add' : 'delete'](d.dataset.g);
+    store.set('open', [...open]); label();
+  };
+  restore();
+  for (const d of secs) d.firstElementChild.onclick = () => { if (!$('#find').value.trim()) setTimeout(save); };
+  $('#all').onclick = () => { const to = !secs.every(d => d.open); for (const d of secs) d.open = to; save(); };
+  // 찾는 동안에는 맞는 묶음을 펼쳐 보여주고, 지우면 원래대로 접는다
   $('#find').oninput = e => {
     const q = e.target.value.trim().toLowerCase();
     let any = false;
-    for (const sec of app.querySelectorAll('section')) {
+    for (const d of secs) {
       let hit = false;
-      for (const c of sec.querySelectorAll('.card')) {
-        c.hidden = !(sec.dataset.g + c.textContent).toLowerCase().includes(q);
+      for (const c of d.querySelectorAll('.card')) {
+        c.hidden = !(d.dataset.g + c.textContent).toLowerCase().includes(q);
         hit ||= !c.hidden;
       }
-      sec.hidden = !hit; any ||= hit;
+      d.hidden = !hit; any ||= hit;
+      if (q) d.open = hit;
     }
+    if (!q) restore();
     $('#none').hidden = any;
+    $('.bar').hidden = !!q;
   };
 }
 
