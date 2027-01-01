@@ -5,7 +5,7 @@ import WebKit
 final class BundleFiles: NSObject, WKURLSchemeHandler {
     private let root = Bundle.main.bundleURL.appendingPathComponent("www", isDirectory: true).standardizedFileURL
     private let types = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8",
-                         "png": "image/png", "woff2": "font/woff2", "txt": "text/plain; charset=utf-8"]
+                         "png": "image/png", "woff2": "font/woff2", "mp3": "audio/mpeg", "txt": "text/plain; charset=utf-8"]
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }

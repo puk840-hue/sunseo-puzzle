@@ -39,7 +39,7 @@ function applyOptions() {
   $('meta[name=theme-color]').content = sky;
   tell('color', { sky });
   document.body.classList.toggle('nostats', !opt.stats);
-  Sound.setMusic(opt.music);
+  Sound.setMusic(opt.music); Sound.setFx(opt.fx);
 }
 const sound = done => { Sound.fx(opt.fx, done); if (opt.buzz) tell('buzz', { done: !!done }); };
 

@@ -27,7 +27,7 @@ jobs:
         timeout-minutes: 12
         run: |
           app=out/Build/Products/Release-iphonesimulator/Charye.app
-          ls "$app" "$app/www"
+          ls "$app" "$app/www" "$app/www/sounds"; test -s "$app/www/sounds/walk.mp3"
           xcrun simctl bootstatus "$id" >/dev/null
           xcrun simctl install "$id" "$app"
           xcrun simctl launch "$id" com.charyecharye.puzzle
