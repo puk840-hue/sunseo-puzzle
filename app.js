@@ -29,6 +29,10 @@ const starLabel = key => `3단계 중 ${Object.keys(MODES).filter(m => best[`${k
 
 /* ---------- 화면 ---------- */
 function home() {
+  if (!store.get('seen', false) && !game && !Object.keys(best).length && !custom.length) {
+    store.set('seen', true);
+    return location.replace('#/tutorial'); // 처음 온 사람
+  }
   const done = Object.keys(best).filter(k => k.startsWith('n-')).length;
   app.innerHTML = `<div class="page">
     <div class="logo" aria-hidden="true">${[...'순서퍼즐'].map(c => `<i>${c}</i>`).join('')}<b></b></div>
@@ -38,6 +42,7 @@ function home() {
     <a class="card" href="#/learn"><strong>순서 외우기</strong><span>한글, 행성, 조선 왕조 등 ${SETS.length}가지</span></a>
     <a class="card" href="#/numbers"><strong>숫자 퍼즐</strong><span>2x2부터 10x10까지 · ${done}/81 완성</span></a>
     <a class="card" href="#/custom"><strong>나만의 퍼즐</strong><span>외울 내용을 붙여넣어 만들어요</span></a>
+    <a class="btn plain" href="#/tutorial">게임 방법 배우기</a>
   </div>`;
 }
 
@@ -186,24 +191,7 @@ function play() {
   requestAnimationFrame(() => board.classList.add('ready'));
   board.focus({ preventScroll: true });
 
-  let down = null, swiped = false;
-  board.onpointerdown = e => {
-    const t = e.target.closest('.tile'); swiped = false;
-    down = t && { i: +t.dataset.i, x: e.clientX, y: e.clientY };
-  };
-  board.onpointermove = e => {
-    if (!down || swiped) return;
-    const dx = e.clientX - down.x, dy = e.clientY - down.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 14) return;
-    swiped = true;
-    move(g.cells.indexOf(down.i), Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U'));
-  };
-  board.onpointerup = board.onpointercancel = () => { down = null; };
-  board.onclick = e => {
-    const t = e.target.closest('.tile');
-    if (t && !swiped) move(g.cells.indexOf(+t.dataset.i));
-    swiped = false;
-  };
+  bindBoard(board, (i, dir) => move(g.cells.indexOf(i), dir));
   if ($('#hint')) $('#hint').onclick = hint;
   if ($('#peek')) $('#peek').onclick = () => {
     if (m === 'challenge') g.hints++;
@@ -218,8 +206,96 @@ function play() {
   }, 1000);
 }
 
+// 누르기와 밀기를 처리한다. 밀면 방향이 함께 전달된다
+function bindBoard(board, onMove) {
+  let down = null, swiped = false;
+  board.onpointerdown = e => {
+    const t = e.target.closest('.tile'); swiped = false;
+    down = t && { i: +t.dataset.i, x: e.clientX, y: e.clientY };
+  };
+  board.onpointermove = e => {
+    if (!down || swiped) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 14) return;
+    swiped = true;
+    onMove(down.i, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U'));
+  };
+  board.onpointerup = board.onpointercancel = () => { down = null; };
+  board.onclick = e => {
+    const t = e.target.closest('.tile');
+    if (t && !swiped) onMove(+t.dataset.i);
+    swiped = false;
+  };
+}
+
+/* ---------- 튜토리얼 ---------- */
+const NUM = ['1', '2', '3', '4', '5', '6', '7', '8'];
+const LESSONS = [
+  { title: '빈칸으로 밀기', text: '빈칸 옆에 있는 조각을 누르면 빈칸으로 움직여요. 빨간 8을 눌러 보세요.',
+    done: '1부터 8까지 순서대로 놓였어요. 이렇게 순서를 맞추면 완성이에요.', labels: NUM, cells: [0, 1, 2, 3, 4, 5, 6, -1, 7], only: 7 },
+  { title: '한 번에 여러 개', text: '빈칸과 같은 줄이면 멀리 있는 조각도 눌러도 돼요. 빨간 8을 눌러 보세요.',
+    done: '7과 8이 함께 움직였어요. 큰 판에서 아주 편해요.', labels: NUM, cells: [0, 1, 2, 3, 4, 5, -1, 6, 7], only: 7 },
+  { title: '방향 정하기', text: '빈칸이 여러 개일 때는 조각을 원하는 쪽으로 밀어요. 가을을 위로 밀어 보세요.',
+    done: '봄, 여름, 가을, 겨울이 완성됐어요. 남는 빈칸은 항상 맨 뒤예요.', labels: ['봄', '여름', '가을', '겨울'], cells: [0, 1, -1, 3, -1, 2], mark: 2 },
+  { title: '혼자 맞춰 보기', text: '이제 직접 해 보세요. 두 번만 움직이면 완성돼요. 제자리에 온 조각은 노랗게 바뀌어요.',
+    done: '잘했어요! 이제 어떤 퍼즐이든 시작할 수 있어요.', labels: NUM, cells: [0, 1, 2, -1, 4, 5, 3, 6, 7] },
+];
+function tutorial(n = 0) {
+  store.set('seen', true);
+  const steps = `<p class="steps">${n + 1} / ${LESSONS.length + 1}</p>`;
+  const L = LESSONS[n];
+  if (!L) {
+    app.innerHTML = `<div class="page">${head('게임 방법', '#/')}${steps}<h2>순서는 이렇게 외워요</h2>
+      <ol class="order guide"><li><b>1</b><strong>연습</strong><span>번호를 보면서 순서를 익혀요</span></li>
+      <li><b>2</b><strong>도전</strong><span>번호 없이 맞추고, 막히면 힌트를 눌러요</span></li>
+      <li><b>3</b><strong>마스터</strong><span>힌트 없이 기록에 도전해요</span></li></ol>
+      <p class="lead">하던 퍼즐은 자동으로 저장돼서 언제든 이어서 할 수 있어요.</p>
+      <div class="row"><a class="btn" href="#/set/planets">태양계 행성부터 시작</a><a class="btn plain" href="#/">처음 화면으로</a></div></div>`;
+    return;
+  }
+  const cols = 3, rows = L.cells.length / 3, size = Math.min(104, Math.floor((Math.min(innerWidth, 640) - 60) / 3));
+  let cells = L.cells.slice();
+  app.innerHTML = `<div class="page">${head('게임 방법', '#/')}${steps}<h2>${L.title}</h2>
+    <p class="lead say" role="status">${L.text}</p>
+    <div class="tray lesson"><div class="board" style="--cw:${size}px;--ch:${size}px;width:${size * cols}px;height:${size * rows}px"></div></div>
+    <div class="row"><button class="btn plain" id="reset">다시 해보기</button><button class="btn" id="next" disabled>다음</button></div>
+    <a class="skip" href="#/">건너뛰기</a></div>`;
+  const board = $('.board');
+  const ts = L.labels.map((l, i) => {
+    const d = document.createElement('button');
+    d.type = 'button'; d.className = 'tile'; d.dataset.i = i; d.innerHTML = `<span>${l}</span>`;
+    d.style.cssText = `width:${size - 4}px;height:${size - 4}px;margin:2px;font-size:${fit(l, size, size)}px`;
+    board.append(d); return d;
+  });
+  const draw = () => {
+    const ok = Engine.solved(cells, L.labels), mark = L.only ?? L.mark;
+    cells.forEach((c, p) => {
+      if (c < 0) return;
+      ts[c].style.transform = `translate(calc(var(--cw) * ${p % cols}), calc(var(--ch) * ${Math.floor(p / cols)}))`;
+      ts[c].classList.toggle('right', c === p);
+      ts[c].classList.toggle('hint', !ok && c === mark);
+    });
+    $('#next').disabled = !ok;
+    $('.say').textContent = ok ? L.done : L.text;
+  };
+  const act = (i, dir) => {
+    if (Engine.solved(cells, L.labels) || (L.only !== undefined && i !== L.only)) return;
+    const r = Engine.slide(cells, cells.indexOf(i), cols, rows, dir);
+    if (r) { cells = r.cells; draw(); }
+  };
+  bindBoard(board, act);
+  board.onkeydown = e => {
+    const dir = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D' }[e.key], t = e.target.closest('.tile');
+    if (dir && t) { e.preventDefault(); act(+t.dataset.i, dir); }
+  };
+  $('#reset').onclick = () => { cells = L.cells.slice(); draw(); };
+  $('#next').onclick = () => go(`#/tutorial/${n + 1}`);
+  draw();
+  requestAnimationFrame(() => board.classList.add('ready'));
+}
+
 function layout() {
-  const g = game, stage = $('.stage'); if (!stage) return;
+  const g = game, stage = $('.stage'); if (!stage || !g) return;
   const gap = Math.max(g.cols, g.rows) > 7 ? 2 : 4, pad = 28;
   const w = (stage.clientWidth - pad) / g.cols, h = (stage.clientHeight - pad) / g.rows, s = Math.min(w, h, 120);
   const num = g.mode === 'number';
@@ -332,7 +408,7 @@ function route() {
   if (game) store.set('game', game);
   if (dlg.open) dlg.close();
   const [, page, a, b] = location.hash.split('/');
-  ({ numbers, learn, custom: customPage, play, edit: () => edit(a),
+  ({ numbers, learn, custom: customPage, play, tutorial: () => tutorial(+a || 0), edit: () => edit(a),
     set: () => setPage(a, b === undefined ? -1 : +b) }[page] || home)();
   scrollTo(0, 0);
 }

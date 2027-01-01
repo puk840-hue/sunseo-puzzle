@@ -66,6 +66,9 @@ input,textarea,select { width:100%; padding:11px 12px; border:2px solid var(--ed
 .target { position:absolute; left:0; top:0; width:var(--cw); height:var(--ch); border:4px dashed var(--red); border-radius:10px; pointer-events:none; }
 .won .tile { background:var(--gold); box-shadow:inset 0 -4px 0 var(--gold2); animation:hop .35s var(--d) ease-out; pointer-events:none; }
 @keyframes hop { 50% { translate:0 -10px; } }
+.lesson { justify-self:center; } .say { min-height:4.5em; }
+.steps { color:var(--gold); font-weight:700; margin-bottom:-14px; }
+.skip { justify-self:center; padding:10px 20px; color:var(--pale); text-decoration:underline; text-underline-offset:4px; }
 .tools { width:100%; max-width:560px; margin:auto; flex:none; }
 dialog { margin:auto; width:min(480px,calc(100vw - 32px)); max-height:85dvh; overflow:auto; border:8px solid var(--wood); border-radius:16px; background:var(--felt); color:inherit; padding:20px; }
 dialog::backdrop { background:#081c1bcc; }
