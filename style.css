@@ -126,7 +126,7 @@ dialog input { border-color:var(--line); }
 .switch input:checked { background:#1f9a68; } .switch input:checked::after { transform:translateX(22px); }
 .switch input[type=time] { appearance:auto; -webkit-appearance:auto; width:auto; height:auto; padding:6px 10px; border-radius:10px; background:#eef6fd; } .switch input[type=time]::after { content:none; }
 .links { justify-content:center; gap:6px 24px; } .links a { padding:10px 4px; color:#0b57b0; text-decoration:underline; text-underline-offset:4px; }
-.doc { color:var(--ink); } .doc section { background:#fff; border-radius:20px; padding:16px 18px; } .doc h2 { margin:0 0 6px; } .doc p + p, .doc ul { margin-top:8px; } .doc ul { padding-left:20px; } .doc section a { color:#0b57b0; }
+.doc { color:var(--ink); } .doc section { background:#fff; border-radius:20px; padding:16px 18px; } .doc h2 { margin:0 0 6px; } .doc p + p, .doc ul + p, .doc ul { margin-top:8px; } .doc ul { padding-left:20px; } .doc section a { color:#0b57b0; }
 fieldset { border:0; padding:0; min-width:0; } legend { font-family:var(--round); font-weight:400; font-size:21px; padding:0; margin-bottom:8px; }
 .picks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .picks label { display:flex; align-items:center; gap:10px; padding:10px 12px; background:#fff; border:4px solid #fff; border-radius:18px; cursor:pointer; }

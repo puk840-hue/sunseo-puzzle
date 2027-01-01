@@ -11,17 +11,24 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: 가상 아이폰 켜기
+        run: |
+          id=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[67]" | grep -oE "[0-9A-F-]{36}")
+          echo "id=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
       - name: 빌드
         run: |
           xcodebuild -version
           set -o pipefail
           xcodebuild -project ios/Charye.xcodeproj -scheme Charye -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error|warning|BUILD" | tail -30
+      - name: 진짜 아이폰용 빌드
+        run: xcodebuild -project ios/Charye.xcodeproj -scheme Charye -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath device CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error|warning|BUILD" | tee device.log | grep -q "BUILD SUCCEEDED"
       - name: 실행
+        timeout-minutes: 12
         run: |
           app=out/Build/Products/Release-iphonesimulator/Charye.app
           ls "$app" "$app/www"
-          id=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[67]" | grep -oE "[0-9A-F-]{36}")
-          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b >/dev/null
+          xcrun simctl bootstatus "$id" >/dev/null
           xcrun simctl install "$id" "$app"
           xcrun simctl launch "$id" com.charyecharye.puzzle
           sleep 20
@@ -41,3 +48,4 @@ jobs:
           path: |
             *.png
             build.log
+            device.log
