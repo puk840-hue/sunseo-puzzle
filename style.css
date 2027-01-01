@@ -97,6 +97,7 @@ dialog input { border-color:var(--line); }
 .tile { position:absolute; left:0; top:0; padding:0 2px 5px; border:0; display:grid; place-items:center; background:#fff; color:var(--ink); border-radius:min(16px,22%); box-shadow:inset 0 -5px 0 var(--edge); line-height:1.15; overflow:hidden; touch-action:none; }
 .ready .tile { transition:transform .14s ease-out; }
 .tile span { overflow-wrap:anywhere; pointer-events:none; }
+.heart svg { display:block; width:1em; max-width:100%; fill:#f2617a; } .tile.hint .heart svg { fill:#fff; }
 .tile small { display:none; position:absolute; left:2px; top:2px; min-width:1.6em; padding:.2em .3em; border-radius:1em; font-size:clamp(10px,calc(var(--ch) * .17),18px); line-height:1.1; background:var(--red); color:#fff; pointer-events:none; }
 .nums .tile small { display:block; } .nums .tile span { transform:translateY(calc(var(--ch) * .11)) scale(.8); }
 .tile.right { background:var(--yellow); box-shadow:inset 0 -5px 0 var(--yellow2); }

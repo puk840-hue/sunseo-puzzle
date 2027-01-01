@@ -21,6 +21,17 @@ const MODES = {
 let best = store.get('best', {});
 let custom = store.get('custom', []);
 let game = store.get('game', null);
+// 남는 칸을 채우는 하트 조각. 뒤에 빈 글자가 있어서 직접 적은 ♥와 섞이지 않는다
+const HEART = '♥ ';
+const face = t => t !== HEART ? `<span>${esc(t)}</span>`
+  : '<span class="heart"><svg viewBox="0 0 24 22" role="img" aria-label="하트"><path d="M12 21C5 15.5 1 11.6 1 7.2 1 3.7 3.7 1 7 1c2 0 3.9 1 5 2.7C13.1 2 15 1 17 1c3.3 0 6 2.7 6 6.2 0 4.4-4 8.3-11 13.8z"/></svg></span>';
+// 빈칸은 하나만 두고 남는 칸은 하트로 채운 뒤 섞는다. 완성하면 내용, 하트, 빈칸 순서가 된다
+function deal(g) {
+  const items = g.items.filter(i => i.t !== HEART);
+  while (items.length < g.cols * g.rows - 1) items.push({ t: HEART, n: '' });
+  return { base: 1, ...g, items, cells: Engine.shuffle(g.cols, g.rows, items.map(i => i.t)), moves: 0, time: 0, hints: 0, nums: g.mode === 'practice' };
+}
+if (game && game.cells.filter(c => c < 0).length > 1) game = deal(game);   // 빈칸이 여러 개이던 예전 판
 let ranks = store.get('ranks', {}); // { 퍼즐: { title, list: [{ name, score, time, moves }] } }
 let ticking = null;
 
@@ -222,7 +233,7 @@ function setPage(id, part) {
       const r = best[`${key}|${m}`];
       return `<button data-m="${m}"><strong>${v.name}</strong><span>${v.desc}</span><em>${r ? `★ ${clock(r.time)}` : '☆'}</em></button>`;
     }).join('')}</div>
-    <h2>순서 보기 <small>${items.length}개 · ${b.short}x${b.long} 판 · 빈칸 ${b.blanks}개</small></h2>
+    <h2>순서 보기 <small>${items.length}개 · ${b.short}x${b.long} 판${heartCount(b)}</small></h2>
     <ol class="order" start="${base}">${orderRows(items, base)}</ol>
     ${isCustom ? `<div class="row"><a class="btn plain" href="#/edit/${id}">고치기</a><button class="btn plain" id="del">삭제</button></div>` : ''}</div>`;
   $('.modes').onclick = e => {
@@ -238,7 +249,8 @@ function setPage(id, part) {
     go('#/custom');
   });
 }
-const orderRows = (items, base) => items.map((it, i) =>
+const heartCount = b => b.blanks > 1 ? ` · 하트 ${b.blanks - 1}개` : '';
+const orderRows = (items, base) => items.filter(i => i.t !== HEART).map((it, i) =>
   `<li><b>${base + i}</b><strong>${esc(it.t)}</strong><span>${esc(it.n)}</span></li>`).join('');
 
 function customPage() {
@@ -271,7 +283,7 @@ function edit(id) {
       : n > 99 ? `지금 ${n}개예요. 99개까지 넣을 수 있으니 나눠서 만들어 주세요.`
       : long ? `'${long.t.slice(0, 12)}…' 항목이 길어요. 30자 이하로 줄여 주세요.`
       : same ? '모두 같은 내용이에요. 다른 내용을 넣어 주세요.'
-      : `${n}개 · ${b.short}x${b.long} 판 · 빈칸 ${b.blanks}개${n >= 16 ? ' · 나눠서 외우기도 할 수 있어요' : ''}`;
+      : `${n}개 · ${b.short}x${b.long} 판${heartCount(b)}${n >= 16 ? ' · 나눠서 외우기도 할 수 있어요' : ''}`;
     $('#chips').innerHTML = items.slice(0, 99).map((i, k) => `<span><b>${k + 1}</b>${esc(i.t)}</span>`).join('');
     $('#save').disabled = !ok;
   };
@@ -293,8 +305,7 @@ function edit(id) {
 /* ---------- 게임 ---------- */
 function start(g) {
   const begin = () => {
-    game = { base: 1, ...g, cells: Engine.shuffle(g.cols, g.rows, g.items.map(i => i.t)), moves: 0, time: 0, hints: 0, nums: g.mode === 'practice' };
-    game.active = game.cells.indexOf(-1);
+    game = deal(g);
     store.set('game', game); go('#/play');
   };
   if (game && game.moves > 0) ask(`하던 퍼즐(${game.title})을 그만두고 새로 시작할까요?`, '새로 시작', begin);
@@ -318,12 +329,11 @@ function play() {
   tiles = g.items.map((it, i) => {
     const d = document.createElement('button');
     d.type = 'button'; d.tabIndex = -1; d.className = 'tile'; d.dataset.i = i;
-    d.innerHTML = `<span>${esc(it.t)}</span>${m !== 'number' ? `<small>${g.base + i}</small>` : ''}`;
+    d.innerHTML = `${face(it.t)}${m !== 'number' && it.t !== HEART ? `<small>${g.base + i}</small>` : ''}`;
     board.append(d); return d;
   });
   layout(); paint();
   requestAnimationFrame(() => board.classList.add('ready'));
-  board.focus({ preventScroll: true });
 
   bindBoard(board, (i, dir) => move(g.cells.indexOf(i), dir));
   if ($('#hint')) $('#hint').onclick = () => answer(!$('.answer'));
@@ -375,8 +385,8 @@ const LESSONS = [
     done: '1부터 8까지 순서대로 놓였어요. 이렇게 순서를 맞추면 완성이에요.', labels: NUM, cells: [0, 1, 2, 3, 4, 5, 6, -1, 7], only: 7 },
   { title: '한 번에 여러 개', text: '빈칸과 같은 줄이면 멀리 있는 조각도 눌러도 돼요. 빨간 8을 눌러 보세요.',
     done: '7과 8이 함께 움직였어요. 큰 판에서 아주 편해요.', labels: NUM, cells: [0, 1, 2, 3, 4, 5, -1, 6, 7], only: 7 },
-  { title: '방향 정하기', text: '빈칸이 여러 개일 때는 조각을 원하는 쪽으로 밀어요. 가을을 위로 밀어 보세요.',
-    done: '봄, 여름, 가을, 겨울이 완성됐어요. 남는 빈칸은 항상 맨 뒤예요.', labels: ['봄', '여름', '가을', '겨울'], cells: [0, 1, -1, 3, -1, 2], mark: 2 },
+  { title: '하트는 맨 뒤로', text: '칸이 남으면 하트로 채워요. 하트는 맨 뒤에 놓아요. 빨간 하트를 누르거나 왼쪽으로 밀어 보세요.',
+    done: '봄, 여름, 가을, 겨울 다음에 하트, 그다음이 빈칸이에요.', labels: ['봄', '여름', '가을', '겨울', HEART], cells: [0, 1, 2, 3, -1, 4], only: 4 },
   { title: '혼자 맞춰 보기', text: '이제 직접 해 보세요. 두 번만 움직이면 완성돼요. 제자리에 온 조각은 노랗게 바뀌어요.',
     done: '잘했어요! 이제 어떤 퍼즐이든 시작할 수 있어요.', labels: NUM, cells: [0, 1, 2, -1, 4, 5, 3, 6, 7] },
 ];
@@ -404,17 +414,17 @@ function tutorial(n = 0) {
   const board = $('.board');
   const ts = L.labels.map((l, i) => {
     const d = document.createElement('button');
-    d.type = 'button'; d.className = 'tile'; d.dataset.i = i; d.innerHTML = `<span>${l}</span>`;
+    d.type = 'button'; d.className = 'tile'; d.dataset.i = i; d.innerHTML = face(l);
     d.style.cssText = `width:${size - 4}px;height:${size - 4}px;margin:2px;font-size:${fit(l, size, size)}px`;
     board.append(d); return d;
   });
   const draw = () => {
-    const ok = Engine.solved(cells, L.labels), mark = L.only ?? L.mark;
+    const ok = Engine.solved(cells, L.labels);
     cells.forEach((c, p) => {
       if (c < 0) return;
       ts[c].style.transform = `translate(calc(var(--cw) * ${p % cols}), calc(var(--ch) * ${Math.floor(p / cols)}))`;
       ts[c].classList.toggle('right', c === p);
-      ts[c].classList.toggle('hint', !ok && c === mark);
+      ts[c].classList.toggle('hint', !ok && c === L.only);
     });
     $('#next').disabled = !ok;
     $('.say').textContent = ok ? L.done : L.text;
@@ -492,7 +502,7 @@ function move(pos, dir) {
   answer(false);
   const r = Engine.slide(g.cells, pos, g.cols, g.rows, dir);
   if (!r) return;
-  g.cells = r.cells; g.moves += r.moved; g.active = r.blank;
+  g.cells = r.cells; g.moves += r.moved;
   paint(); sound();
   if (Engine.solved(g.cells, g.items.map(i => i.t))) finish(); else store.set('game', g);
 }
@@ -509,12 +519,12 @@ function answer(on) {
   d.style.gridTemplateColumns = `repeat(${g.cols},var(--cw))`;
   d.innerHTML = g.items.map((it, i) => {
     const c = g.cells[i], ok = c >= 0 && g.items[c].t === it.t;
-    return `<div class="${ok ? 'ok' : ''}" style="font-size:${tiles[i].style.fontSize}"><span>${esc(it.t)}</span>${g.mode !== 'number' ? `<small>${g.base + i}</small>` : ''}</div>`;
-  }).join('') + '<div class="empty">빈칸</div>'.repeat(g.cells.length - g.items.length);
+    return `<div class="${ok ? 'ok' : ''}" style="font-size:${tiles[i].style.fontSize}">${face(it.t)}${g.mode !== 'number' && it.t !== HEART ? `<small>${g.base + i}</small>` : ''}</div>`;
+  }).join('') + '<div class="empty">빈칸</div>';
   d.onpointerdown = e => e.stopPropagation();
   d.onclick = e => { e.stopPropagation(); answer(false); };
   $('.board').append(d);
-  $('#live').textContent = '정답 순서: ' + g.items.map(i => i.t).join(', ');
+  $('#live').textContent = '정답 순서: ' + g.items.map(i => i.t === HEART ? '하트' : i.t).join(', ');
 }
 
 function finish() {
@@ -594,10 +604,8 @@ addEventListener('keydown', e => {
   const dir = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D' }[e.key];
   if (!dir || !game || dlg.open || location.hash !== '#/play' || !$('.play')) return;
   e.preventDefault();
-  const from = Engine.neighbor(game.active, { L: 'R', R: 'L', U: 'D', D: 'U' }[dir], game.cols, game.rows);
-  if (from < 0) return;
-  if (game.cells[from] < 0) game.active = from; // 빈칸이 이어져 있으면 그쪽 빈칸을 고른다
-  else move(from, dir);
+  const from = Engine.neighbor(game.cells.indexOf(-1), { L: 'R', R: 'L', U: 'D', D: 'U' }[dir], game.cols, game.rows);
+  if (from >= 0) move(from, dir);
 });
 addEventListener('resize', layout);
 

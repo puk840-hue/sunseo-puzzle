@@ -66,7 +66,7 @@ const Engine = {
     const next = cells.slice();
     for (let k = best.length - 1; k > 0; k--) next[best[k]] = cells[best[k - 1]];
     next[i] = -1;
-    return { cells: next, moved: best.length - 1, blank: i };
+    return { cells: next, moved: best.length - 1 };
   },
 
   // 점수: 시간이 짧고 이동이 적을수록 높다. 판이 크고 단계가 높으면 더 높고, 힌트 1번마다 10% 줄어든다(최대 50%)
