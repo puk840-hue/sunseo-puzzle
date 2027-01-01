@@ -15,6 +15,34 @@ let custom = store.get('custom', []);
 let game = store.get('game', null);
 let ticking = null;
 
+const THEMES = { green: ['초록', '#17413f', '#1f5350', '#0d2b2a'], blue: ['파랑', '#1d3557', '#294a75', '#11213a'], plum: ['자주', '#48263f', '#623756', '#2c1526'] };
+const opt = { sound: false, stats: true, right: true, theme: 'green', ...store.get('opt', {}) };
+// 톱니바퀴 모양: 톱니 8개
+const GEAR = Array.from({ length: 32 }, (_, i) => {
+  const a = (i - 1.5) * Math.PI / 16, q = i % 4 < 2 ? 10.4 : 7.6;
+  return `${i ? 'L' : 'M'}${(12 + q * Math.sin(a)).toFixed(1)} ${(12 - q * Math.cos(a)).toFixed(1)}`;
+}).join('') + 'Z';
+function applyOptions() {
+  const [, felt, light, dark] = THEMES[opt.theme] || THEMES.green, st = document.documentElement.style;
+  st.setProperty('--felt', felt); st.setProperty('--felt2', light); st.setProperty('--felt3', dark);
+  $('meta[name=theme-color]').content = felt;
+  document.body.classList.toggle('nostats', !opt.stats);
+}
+let audio = null;
+function sound(notes) {
+  if (!opt.sound) return;
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    notes.forEach((f, i) => {
+      const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime + i * 0.11;
+      o.type = 'triangle'; o.frequency.value = f;
+      v.gain.setValueAtTime(0.25, t); v.gain.exponentialRampToValueAtTime(0.001, t + (notes.length > 1 ? 0.3 : 0.07));
+      o.connect(v).connect(audio.destination); o.start(t); o.stop(t + 0.32);
+    });
+  } catch { /* 소리를 낼 수 없는 기기 */ }
+}
+
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
 const head = (title, back) => `<header class="top"><a class="back" href="${back}" aria-label="뒤로">←</a><h1>${esc(title)}</h1></header>`;
@@ -35,15 +63,38 @@ function home() {
   }
   const done = Object.keys(best).filter(k => k.startsWith('n-')).length;
   app.innerHTML = `<div class="page">
+    <a class="back gear" href="#/settings" aria-label="설정"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="${GEAR}"/><circle cx="12" cy="12" r="3.2"/></svg></a>
     <div class="logo" aria-hidden="true">${[...'순서퍼즐'].map(c => `<i>${c}</i>`).join('')}<b></b></div>
     <h1 class="sr">순서 퍼즐</h1>
     <p class="lead">조각을 밀면서 순서를 외워요</p>
     ${game ? `<a class="card resume" href="#/play"><strong>이어하기</strong><span>${esc(game.title)} · ${clock(game.time)}</span></a>` : ''}
-    <a class="card" href="#/learn"><strong>순서 외우기</strong><span>한글, 행성, 조선 왕조 등 ${SETS.length}가지</span></a>
     <a class="card" href="#/numbers"><strong>숫자 퍼즐</strong><span>2x2부터 10x10까지 · ${done}/81 완성</span></a>
+    <a class="card" href="#/learn"><strong>순서 외우기</strong><span>한글, 행성, 조선 왕조 등 ${SETS.length}가지</span></a>
     <a class="card" href="#/custom"><strong>나만의 퍼즐</strong><span>외울 내용을 붙여넣어 만들어요</span></a>
     <a class="btn plain" href="#/tutorial">게임 방법 배우기</a>
   </div>`;
+}
+
+function settings() {
+  const sw = (k, name, desc) => `<label class="switch"><span><strong>${name}</strong><small>${desc}</small></span><input type="checkbox" role="switch" data-k="${k}" ${opt[k] ? 'checked' : ''}></label>`;
+  app.innerHTML = `<div class="page">${head('설정', '#/')}
+    <div class="panel">${sw('sound', '효과음', '조각을 밀 때와 완성할 때 소리가 나요')}
+    ${sw('stats', '시간과 이동 횟수', '끄면 게임 화면에서 숨겨요')}
+    ${sw('right', '제자리 조각 표시', '맞는 자리에 온 조각을 노랗게 보여줘요')}</div>
+    <fieldset><legend>배경색</legend><div class="themes">${Object.entries(THEMES).map(([k, t]) =>
+      `<label style="background:${t[1]}"><input type="radio" name="theme" value="${k}" ${opt.theme === k ? 'checked' : ''}>${t[0]}</label>`).join('')}</div></fieldset>
+    <a class="btn plain" href="#/tutorial">게임 방법 배우기</a>
+    <button class="btn" id="wipe" ${Object.keys(best).length ? '' : 'disabled'}>기록 모두 지우기</button>
+    <p class="tip">기록은 이 기기에만 저장돼요. 기록을 지워도 나만의 퍼즐은 남아 있어요.</p></div>`;
+  $('.page').onchange = e => {
+    const i = e.target;
+    if (i.name === 'theme') opt.theme = i.value; else opt[i.dataset.k] = i.checked;
+    store.set('opt', opt); applyOptions();
+    if (i.dataset.k === 'sound') sound([660]);
+  };
+  $('#wipe').onclick = () => ask('완성 표시와 최고 기록을 모두 지울까요? 되돌릴 수 없어요.', '지우기', () => {
+    best = {}; store.set('best', best); settings();
+  });
 }
 
 function numbers() {
@@ -325,7 +376,7 @@ function fit(text, w, h) {
 }
 
 function paint() {
-  const g = game, showRight = g.mode === 'number' || g.nums;
+  const g = game, showRight = opt.right && (g.mode === 'number' || g.nums);
   $('.board').classList.toggle('nums', !!g.nums);
   $('#nums')?.setAttribute('aria-pressed', !!g.nums);
   g.cells.forEach((c, pos) => {
@@ -343,7 +394,7 @@ function move(pos, dir) {
   const r = Engine.slide(g.cells, pos, g.cols, g.rows, dir);
   if (!r) return;
   g.cells = r.cells; g.moves += r.moved; g.active = r.blank;
-  paint();
+  paint(); sound([420]);
   if (Engine.solved(g.cells, g.items.map(i => i.t))) finish(); else store.set('game', g);
 }
 
@@ -375,6 +426,7 @@ function finish() {
   best[g.key] = { time: record ? g.time : old.time, moves: old ? Math.min(old.moves, g.moves) : g.moves };
   store.set('best', best);
   $('.board').classList.add('won');
+  sound([523, 659, 784, 1047]);
   tiles.forEach((t, i) => { t.style.setProperty('--d', i * Math.min(40, 900 / tiles.length) + 'ms'); });
   const names = Object.keys(MODES), next = names[names.indexOf(g.mode) + 1];
   setTimeout(() => {
@@ -422,10 +474,11 @@ function route() {
   if (game) store.set('game', game);
   if (dlg.open) dlg.close();
   const [, page, a, b] = location.hash.split('/');
-  ({ numbers, learn, custom: customPage, play, tutorial: () => tutorial(+a || 0), edit: () => edit(a),
+  ({ numbers, learn, settings, custom: customPage, play, tutorial: () => tutorial(+a || 0), edit: () => edit(a),
     set: () => setPage(a, b === undefined ? -1 : +b) }[page] || home)();
   scrollTo(0, 0);
 }
+applyOptions();
 addEventListener('hashchange', route);
 addEventListener('pagehide', () => game && store.set('game', game));
 route();
