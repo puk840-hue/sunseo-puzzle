@@ -46,7 +46,7 @@ const sound = done => { Sound.fx(opt.fx, done); if (opt.buzz) tell('buzz', { don
 window.remindDenied = () => {
   opt.remind = false; store.set('opt', opt);
   if (location.hash === '#/settings') settings();
-  show('<p>알림이 꺼져 있어요. 아이폰 설정 → 알림 → 차례차례에서 알림을 허용해 주세요.</p><button class="btn" data-close>확인</button>');
+  show('<p>알림이 꺼져 있어요. 아이폰 설정 → 알림 → 차례차례 퍼즐에서 알림을 허용해 주세요.</p><button class="btn" data-close>확인</button>');
 };
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -86,7 +86,7 @@ function home() {
   app.innerHTML = `<div class="home">
     <a class="back gear" href="#/settings" aria-label="설정"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="${GEAR}"/><circle cx="12" cy="12" r="3.2"/></svg></a>
     <h1 class="sr">차례차례 퍼즐</h1>
-    <div class="logo">${scene('차례차례')}</div>
+    <div class="logo">${scene('차례차례 퍼즐')}</div>
     <div class="page">
     ${game ? `<a class="card resume" href="#/play"><strong>이어하기</strong><span>${esc(game.title)} · ${clock(game.time)}</span></a>` : ''}
     <a class="card big c1" href="#/numbers">${PICS.numbers}<strong>숫자 퍼즐</strong><span>2x2부터 10x10까지 · ${done}/81 완성</span></a>

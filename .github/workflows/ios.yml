@@ -41,6 +41,8 @@ jobs:
           xcrun simctl launch "$id" com.charyecharye.puzzle
           sleep 8
           xcrun simctl io "$id" screenshot second.png
+          xcrun simctl launch "$id" com.apple.springboard; sleep 4
+          xcrun simctl io "$id" screenshot home.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

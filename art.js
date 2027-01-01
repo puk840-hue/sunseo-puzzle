@@ -20,14 +20,20 @@ const cloud = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d
 
 // 글자 조각들이 차례로 줄을 서고, 맨 뒤에 빈칸이 하나 있다
 function scene(word) {
-  const colors = ['red', 'yellow', 'green', 'blue'], ys = [103, 92, 90, 99];
-  return `<svg viewBox="0 0 400 232" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  const colors = ['red', 'yellow', 'green', 'blue'], ys = [119, 110, 107, 109, 112, 118];
+  let x = 4;
+  const friends = [...word].map((c, i) => {
+    if (c === ' ') { x += 10; return ''; }
+    const k = Math.round((x - 4) / 54), at = x; x += 54;
+    return `<g transform="translate(${at} ${ys[k % 6]}) scale(.56)"><g class="hop" style="--i:${k}">${pal(c, colors[k % 4], k % 2 ? 'cheer' : 'smile')}</g></g>`;
+  }).join('');
+  return `<svg viewBox="0 0 400 232" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
     <circle cx="276" cy="52" r="34" fill="#fff6c9" opacity=".8"/><circle cx="276" cy="52" r="24" fill="#ffd23f"/>
     ${cloud(22, 20, .9)}${cloud(150, 14, .65)}${cloud(292, 58, .5)}
-    <path d="M-400 190Q-60 120 90 168T400 150T800 190V240H-400Z" fill="var(--hill)"/>
-    <path d="M-400 200Q-100 190 60 192Q210 172 400 190T800 200V240H-400Z" fill="var(--ground)"/>
-    ${[...word].map((c, i) => `<g transform="translate(${14 + i * 77} ${ys[i % 4]}) scale(.72)"><g class="hop" style="--i:${i}">${pal(c, colors[i % 4], i % 2 ? 'cheer' : 'smile')}</g></g>`).join('')}
-    <rect x="${18 + word.length * 77}" y="112" width="58" height="58" rx="13" fill="#ffffff55" stroke="#23375b" stroke-width="3" stroke-dasharray="7 7"/>
+    <path d="M-1600 190H-400Q-60 120 90 168T400 150T800 190H2000V240H-1600Z" fill="var(--hill)"/>
+    <path d="M-1600 200H-400Q-100 190 60 192Q210 172 400 190T800 200H2000V240H-1600Z" fill="var(--ground)"/>
+    ${friends}
+    <rect x="${x + 4}" y="124" width="46" height="46" rx="11" fill="#ffffff55" stroke="#23375b" stroke-width="3" stroke-dasharray="7 7"/>
   </svg>`;
 }
 
