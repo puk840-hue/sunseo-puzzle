@@ -623,4 +623,13 @@ applyOptions();
 addEventListener('hashchange', route);
 addEventListener('pagehide', () => game && store.set('game', game));
 route();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// 켜 둔 채로 두어도 새 버전이 나오면 스스로 바뀐다. 하던 판은 저장되고, 글을 쓰거나 창이 떠 있을 때는 기다린다
+let stale = false;
+function renew() { if (stale && !dlg.open && !/^#\/edit/.test(location.hash) && !$('.won')) { stale = false; location.reload(); } }
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const sw = navigator.serviceWorker, had = !!sw.controller;
+  sw.addEventListener('controllerchange', () => { if (had) { stale = true; renew(); } });
+  addEventListener('hashchange', renew);
+  dlg.addEventListener('close', renew);
+  sw.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); })).catch(() => {});
+}
