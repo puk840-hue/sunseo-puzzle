@@ -16,17 +16,18 @@ let game = store.get('game', null);
 let ranks = store.get('ranks', {}); // { 퍼즐: { title, list: [{ name, score, time, moves }] } }
 let ticking = null;
 
-const THEMES = { green: ['초록', '#17413f', '#1f5350', '#0d2b2a'], blue: ['파랑', '#1d3557', '#294a75', '#11213a'], plum: ['자주', '#48263f', '#623756', '#2c1526'] };
-const opt = { sound: false, stats: true, right: true, theme: 'green', name: '', ...store.get('opt', {}) };
+// 이름, 하늘, 땅, 언덕, 버튼 옆면
+const THEMES = { blue: ['하늘', '#bfe8ff', '#8ddb78', '#b3eaa0', '#86bcdc'], green: ['숲', '#d9f5c9', '#66c38a', '#96dcab', '#9cc98b'], plum: ['벚꽃', '#ffe0ea', '#f9a9c3', '#fcc6d7', '#e0a9ba'] };
+const opt = { sound: false, stats: true, right: true, theme: 'blue', name: '', ...store.get('opt', {}) };
 // 톱니바퀴 모양: 톱니 8개
 const GEAR = Array.from({ length: 32 }, (_, i) => {
   const a = (i - 1.5) * Math.PI / 16, q = i % 4 < 2 ? 10.4 : 7.6;
   return `${i ? 'L' : 'M'}${(12 + q * Math.sin(a)).toFixed(1)} ${(12 - q * Math.cos(a)).toFixed(1)}`;
 }).join('') + 'Z';
 function applyOptions() {
-  const [, felt, light, dark] = THEMES[opt.theme] || THEMES.green, st = document.documentElement.style;
-  st.setProperty('--felt', felt); st.setProperty('--felt2', light); st.setProperty('--felt3', dark);
-  $('meta[name=theme-color]').content = felt;
+  const [, sky, ground, hill, side] = THEMES[opt.theme] || THEMES.blue, st = document.documentElement.style;
+  for (const [k, v] of Object.entries({ sky, ground, hill, side })) st.setProperty('--' + k, v);
+  $('meta[name=theme-color]').content = sky;
   document.body.classList.toggle('nostats', !opt.stats);
 }
 let audio = null;
@@ -78,17 +79,17 @@ function home() {
     return location.replace('#/tutorial'); // 처음 온 사람
   }
   const done = Object.keys(best).filter(k => k.startsWith('n-')).length;
-  app.innerHTML = `<div class="page">
+  app.innerHTML = `<div class="home">
     <a class="back gear" href="#/settings" aria-label="설정"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="${GEAR}"/><circle cx="12" cy="12" r="3.2"/></svg></a>
-    <div class="logo" aria-hidden="true">${[...'순서퍼즐'].map(c => `<i>${c}</i>`).join('')}<b></b></div>
     <h1 class="sr">순서 퍼즐</h1>
-    <p class="lead">조각을 밀면서 순서를 외워요</p>
+    <div class="logo">${scene('순서퍼즐')}</div>
+    <div class="page">
     ${game ? `<a class="card resume" href="#/play"><strong>이어하기</strong><span>${esc(game.title)} · ${clock(game.time)}</span></a>` : ''}
-    <a class="card" href="#/numbers"><strong>숫자 퍼즐</strong><span>2x2부터 10x10까지 · ${done}/81 완성</span></a>
-    <a class="card" href="#/learn"><strong>순서 외우기</strong><span>한글, 행성, 조선 왕조 등 ${SETS.length}가지</span></a>
-    <a class="card" href="#/custom"><strong>나만의 퍼즐</strong><span>외울 내용을 붙여넣어 만들어요</span></a>
+    <a class="card big c1" href="#/numbers">${PICS.numbers}<strong>숫자 퍼즐</strong><span>2x2부터 10x10까지 · ${done}/81 완성</span></a>
+    <a class="card big c2" href="#/learn">${PICS.learn}<strong>순서 외우기</strong><span>한글, 행성, 조선 왕조 등 ${SETS.length}가지</span></a>
+    <a class="card big c3" href="#/custom">${PICS.custom}<strong>나만의 퍼즐</strong><span>외울 내용을 붙여넣어 만들어요</span></a>
     <div class="row"><a class="btn plain" href="#/rank">순위</a><a class="btn plain" href="#/tutorial">게임 방법 배우기</a></div>
-  </div>`;
+    </div></div>`;
 }
 
 function settings() {
@@ -98,7 +99,7 @@ function settings() {
     ${sw('stats', '시간과 이동 횟수', '끄면 게임 화면에서 숨겨요')}
     ${sw('right', '제자리 조각 표시', '맞는 자리에 온 조각을 노랗게 보여줘요')}</div>
     <fieldset><legend>배경색</legend><div class="themes">${Object.entries(THEMES).map(([k, t]) =>
-      `<label style="background:${t[1]}"><input type="radio" name="theme" value="${k}" ${opt.theme === k ? 'checked' : ''}>${t[0]}</label>`).join('')}</div></fieldset>
+      `<label style="background:linear-gradient(${t[1]} 55%, ${t[2]} 55%)"><input type="radio" name="theme" value="${k}" ${opt.theme === k ? 'checked' : ''}>${t[0]}</label>`).join('')}</div></fieldset>
     <a class="btn plain" href="#/tutorial">게임 방법 배우기</a>
     <button class="btn" id="wipe" ${Object.keys(best).length ? '' : 'disabled'}>기록 모두 지우기</button>
     <p class="tip">기록은 이 기기에만 저장돼요. 기록을 지워도 나만의 퍼즐은 남아 있어요.</p></div>`;
@@ -145,7 +146,7 @@ function learn(level) {
     <div class="bar"><span>모두 ${list.length}가지</span><button id="all"></button></div>
     ${groups.map(g => {
       const sets = list.filter(s => s.group === g), done = sets.filter(s => Object.keys(MODES).some(m => best[`${s.id}|${m}`])).length;
-      return `<details class="group" data-g="${g}"><summary><strong>${g}</strong><span>${done ? `${done}/${sets.length} 완성` : `${sets.length}가지`}</span></summary>
+      return `<details class="group" data-g="${g}"><summary>${badge(g)}<strong>${g}</strong><span>${done ? `${done}/${sets.length} 완성` : `${sets.length}가지`}</span></summary>
         <div class="list">${sets.map(setCard).join('')}</div></details>`;
     }).join('')}
     <p class="lead" id="none" hidden>찾는 세트가 없어요. '나만의 퍼즐'에서 직접 만들 수 있어요.</p></div>`;
@@ -183,7 +184,7 @@ function rankPage(key) {
   for (const k of keys) for (const e of ranking(ranks[k].list)) sum[e.name] = (sum[e.name] || 0) + e.score;
   const total = Object.entries(sum).map(([name, score]) => ({ name, score })).sort((p, q) => q.score - p.score);
   app.innerHTML = `<div class="page">${head(one ? one.title : '순위', one ? '#/rank' : '#/')}
-    ${!keys.length ? '<p class="lead">아직 기록이 없어요. 퍼즐을 완성하면 점수와 순위가 여기에 나와요.</p><a class="btn" href="#/numbers">숫자 퍼즐 하러 가기</a>'
+    ${!keys.length ? palSvg('?', 'yellow') + '<p class="lead">아직 기록이 없어요. 퍼즐을 완성하면 점수와 순위가 여기에 나와요.</p><a class="btn" href="#/numbers">숫자 퍼즐 하러 가기</a>'
       : one ? `<ol class="order ranks">${rankRows(ranking(one.list).slice(0, 20), opt.name)}</ol>`
       : `<h2>종합 순위 <small>퍼즐마다 가장 높은 점수를 더해요</small></h2><ol class="order ranks">${rankRows(total.slice(0, 20), opt.name)}</ol>
         <h2>퍼즐별 순위</h2><div class="list">${keys.map(k => { const top = ranking(ranks[k].list)[0];
@@ -229,7 +230,7 @@ function customPage() {
   app.innerHTML = `<div class="page">${head('나만의 퍼즐', '#/')}
     <a class="btn" href="#/edit">새 퍼즐 만들기</a>
     ${custom.length ? `<div class="list">${custom.map(setCard).join('')}</div>`
-      : '<p class="lead">아직 만든 퍼즐이 없어요. 외울 내용을 순서대로 붙여넣으면 알맞은 크기의 판을 만들어 드려요.</p>'}</div>`;
+      : palSvg('?', 'green') + '<p class="lead">아직 만든 퍼즐이 없어요. 외울 내용을 순서대로 붙여넣으면 알맞은 크기의 판을 만들어 드려요.</p>'}</div>`;
 }
 
 function edit(id) {
@@ -368,7 +369,7 @@ function tutorial(n = 0) {
   const steps = `<p class="steps">${n + 1} / ${LESSONS.length + 1}</p>`;
   const L = LESSONS[n];
   if (!L) {
-    app.innerHTML = `<div class="page">${head('게임 방법', '#/')}${steps}<h2>순서는 이렇게 외워요</h2>
+    app.innerHTML = `<div class="page">${head('게임 방법', '#/')}${steps}${palSvg('짱', 'yellow', 'cheer')}<h2>순서는 이렇게 외워요</h2>
       <ol class="order guide"><li><b>1</b><strong>연습</strong><span>번호를 보면서 순서를 익혀요</span></li>
       <li><b>2</b><strong>도전</strong><span>번호 없이 맞추고, 막히면 숫자나 힌트를 눌러요</span></li>
       <li><b>3</b><strong>마스터</strong><span>힌트 없이 기록에 도전해요</span></li></ol>
@@ -441,7 +442,23 @@ function fit(text, w, h) {
   return Math.max(8, Math.floor(size));
 }
 
+// 같은 글자 조각은 서로 바꿔 놓아도 되므로, 번호도 지금 놓인 자리에 맞춰 붙인다
+function renumber(g) {
+  const same = {};
+  g.items.forEach((it, i) => (same[it.t] ||= []).push(i));
+  for (const ids of Object.values(same)) {
+    if (ids.length < 2) continue;
+    const at = ids.map(i => g.cells.indexOf(i)), used = new Set(at.filter(p => ids.includes(p)));
+    const rest = ids.filter(p => !used.has(p));
+    ids.forEach((id, k) => {
+      const s = $('small', tiles[id]);
+      if (s) s.textContent = g.base + (used.has(at[k]) ? at[k] : rest.shift());
+    });
+  }
+}
+
 function paint() {
+  if (game.mode !== 'number') renumber(game);
   const g = game, showRight = opt.right && (g.mode === 'number' || g.nums);
   $('.board').classList.toggle('nums', !!g.nums);
   $('#nums')?.setAttribute('aria-pressed', !!g.nums);
@@ -504,7 +521,7 @@ function finish() {
   const names = Object.keys(MODES), next = names[names.indexOf(g.mode) + 1];
   setTimeout(() => {
     if (location.hash !== '#/play') return;
-    show(`<h2>완성!</h2>
+    show(`${confetti()}<div class="hero">${palSvg('짱', ['red', 'yellow', 'green', 'blue'][g.items.length % 4], 'cheer')}<h2>완성!</h2></div>
       <p class="score"><b>${num(entry.score)}</b>점</p>
       <p class="result"><span>시간 <b>${clock(g.time)}</b></span><span>이동 <b>${g.moves}</b></span>${g.mode !== 'master' ? `<span>힌트 <b>${g.hints}</b></span>` : ''}</p>
       <p class="tip">${!old ? '처음으로 완성했어요.' : record ? '최고 기록이에요!' : `최고 기록은 ${clock(old.time)}이에요.`}</p>
@@ -567,6 +584,7 @@ addEventListener('resize', layout);
 
 function route() {
   clearInterval(ticking);
+  document.body.dataset.page = location.hash.split('/')[1] || 'home';
   if (game) store.set('game', game);
   if (dlg.open) dlg.close();
   const [, page, a, b] = location.hash.split('/');
