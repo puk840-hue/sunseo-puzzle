@@ -13,10 +13,11 @@ const MODES = {
 let best = store.get('best', {});
 let custom = store.get('custom', []);
 let game = store.get('game', null);
+let ranks = store.get('ranks', {}); // { 퍼즐: { title, list: [{ name, score, time, moves }] } }
 let ticking = null;
 
 const THEMES = { green: ['초록', '#17413f', '#1f5350', '#0d2b2a'], blue: ['파랑', '#1d3557', '#294a75', '#11213a'], plum: ['자주', '#48263f', '#623756', '#2c1526'] };
-const opt = { sound: false, stats: true, right: true, theme: 'green', ...store.get('opt', {}) };
+const opt = { sound: false, stats: true, right: true, theme: 'green', name: '', ...store.get('opt', {}) };
 // 톱니바퀴 모양: 톱니 8개
 const GEAR = Array.from({ length: 32 }, (_, i) => {
   const a = (i - 1.5) * Math.PI / 16, q = i % 4 < 2 ? 10.4 : 7.6;
@@ -47,6 +48,21 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
 const head = (title, back) => `<header class="top"><a class="back" href="${back}" aria-label="뒤로">←</a><h1>${esc(title)}</h1></header>`;
 
+// 한 사람은 가장 높은 점수로 한 번만 나온다
+function ranking(list) {
+  const seen = new Set();
+  return [...list].sort((x, y) => y.score - x.score || x.time - y.time).filter(e => !seen.has(e.name) && seen.add(e.name));
+}
+const num = n => n.toLocaleString('ko-KR');
+const rankRows = (list, mine) => list.map((e, i) =>
+  `<li class="${e === mine || e.name === mine ? 'me' : ''}"><b>${i + 1}</b><strong>${esc(e.name)}</strong><span>${num(e.score)}점${e.time === undefined ? '' : ` <small>${clock(e.time)} · ${e.moves}번</small>`}</span></li>`).join('');
+
+// 퍼즐을 지우거나 내용을 바꾸면 그 퍼즐의 기록을 지운다
+function forget(id) {
+  for (const o of [best, ranks]) for (const k in o) if (k.split(/[:|]/)[0] === id) delete o[k];
+  store.set('best', best); store.set('ranks', ranks);
+}
+
 function findSet(id) {
   const s = SETS.find(s => s.id === id);
   if (s) return { ...s, items: Engine.parse(s.items, 'line') };
@@ -71,7 +87,7 @@ function home() {
     <a class="card" href="#/numbers"><strong>숫자 퍼즐</strong><span>2x2부터 10x10까지 · ${done}/81 완성</span></a>
     <a class="card" href="#/learn"><strong>순서 외우기</strong><span>한글, 행성, 조선 왕조 등 ${SETS.length}가지</span></a>
     <a class="card" href="#/custom"><strong>나만의 퍼즐</strong><span>외울 내용을 붙여넣어 만들어요</span></a>
-    <a class="btn plain" href="#/tutorial">게임 방법 배우기</a>
+    <div class="row"><a class="btn plain" href="#/rank">순위</a><a class="btn plain" href="#/tutorial">게임 방법 배우기</a></div>
   </div>`;
 }
 
@@ -92,8 +108,8 @@ function settings() {
     store.set('opt', opt); applyOptions();
     if (i.dataset.k === 'sound') sound([660]);
   };
-  $('#wipe').onclick = () => ask('완성 표시와 최고 기록을 모두 지울까요? 되돌릴 수 없어요.', '지우기', () => {
-    best = {}; store.set('best', best); settings();
+  $('#wipe').onclick = () => ask('완성 표시, 최고 기록, 순위를 모두 지울까요? 되돌릴 수 없어요.', '지우기', () => {
+    best = {}; ranks = {}; store.set('best', best); store.set('ranks', ranks); settings();
   });
 }
 
@@ -117,10 +133,27 @@ function numbers() {
 const setCard = s => `<a class="card" href="#/set/${s.id}"><strong>${esc(s.title)}</strong>
   <span>${esc(s.desc || s.items.length + '개')}</span><em role="img" aria-label="${starLabel(s.id)}">${stars(s.id)}</em></a>`;
 
-function learn() {
-  const groups = [...new Set(SETS.map(s => s.group))];
+const LEVELS = { 초: '초등', 중: '중등', 고: '고등' };
+function learn(level) {
+  const list = SETS.filter(s => !LEVELS[level] || s.level === level);
+  const groups = [...new Set(list.map(s => s.group))];
+  const tab = (k, name) => `<a href="#/learn${k ? '/' + k : ''}" ${(LEVELS[level] ? level : '') === k ? 'aria-current="page"' : ''}>${name}</a>`;
   app.innerHTML = `<div class="page">${head('순서 외우기', '#/')}
-    ${groups.map(g => `<h2>${g}</h2><div class="list">${SETS.filter(s => s.group === g).map(setCard).join('')}</div>`).join('')}</div>`;
+    <nav class="tabs" aria-label="학교급">${tab('', '전체')}${Object.entries(LEVELS).map(([k, v]) => tab(k, v)).join('')}</nav>
+    ${groups.map(g => `<h2>${g}</h2><div class="list">${list.filter(s => s.group === g).map(setCard).join('')}</div>`).join('')}</div>`;
+}
+
+function rankPage(key) {
+  const keys = Object.keys(ranks), one = ranks[key], sum = {};
+  for (const k of keys) for (const e of ranking(ranks[k].list)) sum[e.name] = (sum[e.name] || 0) + e.score;
+  const total = Object.entries(sum).map(([name, score]) => ({ name, score })).sort((p, q) => q.score - p.score);
+  app.innerHTML = `<div class="page">${head(one ? one.title : '순위', one ? '#/rank' : '#/')}
+    ${!keys.length ? '<p class="lead">아직 기록이 없어요. 퍼즐을 완성하면 점수와 순위가 여기에 나와요.</p><a class="btn" href="#/numbers">숫자 퍼즐 하러 가기</a>'
+      : one ? `<ol class="order ranks">${rankRows(ranking(one.list).slice(0, 20), opt.name)}</ol>`
+      : `<h2>종합 순위 <small>퍼즐마다 가장 높은 점수를 더해요</small></h2><ol class="order ranks">${rankRows(total.slice(0, 20), opt.name)}</ol>
+        <h2>퍼즐별 순위</h2><div class="list">${keys.map(k => { const top = ranking(ranks[k].list)[0];
+          return `<a class="card" href="#/rank/${encodeURIComponent(k)}"><strong>${esc(ranks[k].title)}</strong><span>1위 ${esc(top.name)} · ${num(top.score)}점</span></a>`; }).join('')}</div>`}
+    <p class="tip">이 기기에서 함께 한 사람끼리의 순위예요. 시간이 짧고 이동이 적을수록 점수가 높고, 큰 판과 어려운 단계일수록 더 많이 받아요. 숫자나 힌트를 보면 점수가 줄어요.</p></div>`;
 }
 
 function setPage(id, part) {
@@ -149,8 +182,7 @@ function setPage(id, part) {
   };
   if (isCustom) $('#del').onclick = () => ask(`'${s.title}' 퍼즐을 삭제할까요?`, '삭제', () => {
     custom = custom.filter(c => c.id !== id); store.set('custom', custom);
-    for (const k in best) if (k.split(/[:|]/)[0] === id) delete best[k];
-    store.set('best', best);
+    forget(id);
     if (game && game.key.split(/[:|]/)[0] === id) { game = null; store.set('game', null); }
     go('#/custom');
   });
@@ -199,8 +231,7 @@ function edit(id) {
     const changed = s && JSON.stringify(s.items) !== JSON.stringify(items);
     const next = { id: s?.id || 'c' + Date.now().toString(36), title, text: $('#text').value, how: $('#how').value, items };
     if (changed) { // 내용이 바뀌면 이전 기록은 의미가 없다
-      for (const k in best) if (k.split(/[:|]/)[0] === s.id) delete best[k];
-      store.set('best', best);
+      forget(s.id);
     }
     custom = s ? custom.map(c => c === s ? next : c) : [next, ...custom];
     store.set('custom', custom);
@@ -425,6 +456,13 @@ function finish() {
   const record = !old || g.time < old.time;
   best[g.key] = { time: record ? g.time : old.time, moves: old ? Math.min(old.moves, g.moves) : g.moves };
   store.set('best', best);
+  const full = g.title + (MODES[g.mode] ? ` · ${MODES[g.mode].name}` : '');
+  const entry = { name: opt.name || '나', time: g.time, moves: g.moves,
+    score: Engine.score({ n: g.items.length, cols: g.cols, rows: g.rows, time: g.time, moves: g.moves, hints: g.hints, mode: g.mode }) };
+  const table = ranks[g.key] ||= { title: full, list: [] };
+  table.title = full;
+  table.list.push(entry);
+  store.set('ranks', ranks);
   $('.board').classList.add('won');
   sound([523, 659, 784, 1047]);
   tiles.forEach((t, i) => { t.style.setProperty('--d', i * Math.min(40, 900 / tiles.length) + 'ms'); });
@@ -432,11 +470,34 @@ function finish() {
   setTimeout(() => {
     if (location.hash !== '#/play') return;
     show(`<h2>완성!</h2>
+      <p class="score"><b>${num(entry.score)}</b>점</p>
       <p class="result"><span>시간 <b>${clock(g.time)}</b></span><span>이동 <b>${g.moves}</b></span>${g.mode !== 'master' ? `<span>힌트 <b>${g.hints}</b></span>` : ''}</p>
       <p class="tip">${!old ? '처음으로 완성했어요.' : record ? '최고 기록이에요!' : `최고 기록은 ${clock(old.time)}이에요.`}</p>
-      ${g.mode !== 'number' ? `<ol class="order">${orderRows(g.items, g.base)}</ol>` : ''}
+      <label>내 별명<input id="nick" maxlength="10" autocomplete="off" placeholder="순위에 나올 이름" value="${esc(opt.name)}"></label>
+      <ol class="order ranks" id="table"></ol>
       <div class="row">${g.mode !== 'number' && next ? `<button class="btn" data-next>${MODES[next].name} 단계 하기</button>` : ''}
-      <button class="btn ${g.mode !== 'number' && next ? 'plain' : ''}" data-re>한 번 더</button><button class="btn plain" data-list>목록으로</button></div>`, true);
+      <button class="btn ${g.mode !== 'number' && next ? 'plain' : ''}" data-re>한 번 더</button><button class="btn plain" data-list>목록으로</button></div>
+      <button class="btn plain" data-share>친구에게 도전장 보내기</button>
+      ${g.mode !== 'number' ? `<details><summary>순서 다시 보기</summary><ol class="order">${orderRows(g.items, g.base)}</ol></details>` : ''}`, true);
+    const table5 = () => {
+      const all = ranking(table.list), at = all.findIndex(e => e.name === entry.name);
+      $('#table').innerHTML = rankRows(all.slice(0, 5), entry.name) + (at > 4 ? `<li class="me"><b>${at + 1}</b><strong>${esc(entry.name)}</strong><span>${num(all[at].score)}점</span></li>` : '');
+    };
+    table5();
+    $('#nick').oninput = e => {
+      opt.name = e.target.value.trim(); entry.name = opt.name || '나';
+      store.set('opt', opt); store.set('ranks', ranks); table5();
+    };
+    $('[data-share]', dlg).onclick = async e => {
+      // 나만의 퍼즐은 다른 기기에 없으므로 첫 화면 주소를 보낸다
+      const shared = g.mode === 'number' || !custom.some(c => c.id === g.key.split(/[:|]/)[0]);
+      const url = location.href.split('#')[0] + (shared ? g.back : '');
+      const text = `순서 퍼즐 '${full}'에서 ${num(entry.score)}점! (${clock(g.time)}, ${g.moves}번 이동) 내 기록을 넘어 봐!`;
+      try {
+        if (navigator.share) await navigator.share({ text, url });
+        else { await navigator.clipboard.writeText(`${text}\n${url}`); e.target.textContent = '복사했어요'; }
+      } catch (err) { if (err.name !== 'AbortError') e.target.textContent = '공유할 수 없어요'; }
+    };
     const { title, items, base, cols, rows, back } = g;
     const again = (mode, key) => { dlg.close(); start({ key, title, mode, items, base, cols, rows, back }); };
     $('[data-re]', dlg).onclick = () => again(g.mode, g.key);
@@ -474,7 +535,7 @@ function route() {
   if (game) store.set('game', game);
   if (dlg.open) dlg.close();
   const [, page, a, b] = location.hash.split('/');
-  ({ numbers, learn, settings, custom: customPage, play, tutorial: () => tutorial(+a || 0), edit: () => edit(a),
+  ({ numbers, settings, learn: () => learn(a && decodeURIComponent(a)), rank: () => rankPage(a && decodeURIComponent(a)), custom: customPage, play, tutorial: () => tutorial(+a || 0), edit: () => edit(a),
     set: () => setPage(a, b === undefined ? -1 : +b) }[page] || home)();
   scrollTo(0, 0);
 }

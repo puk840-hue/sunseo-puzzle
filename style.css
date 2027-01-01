@@ -90,6 +90,10 @@ fieldset { border:0; padding:0; min-width:0; } legend { font-weight:600; padding
 .themes label { display:flex; align-items:center; justify-content:center; gap:8px; height:52px; border:2px solid #ffffff59; border-radius:10px; cursor:pointer; }
 .themes label:has(:checked) { border-color:var(--gold); }
 .themes input { width:18px; height:18px; margin:0; accent-color:var(--gold); }
+.score { font-size:20px; } .score b { font-size:44px; line-height:1.1; color:var(--gold); font-variant-numeric:tabular-nums; }
+.ranks li { grid-template-columns:2em minmax(0,1fr) auto; } .ranks span { text-align:right; font-variant-numeric:tabular-nums; } .ranks small { display:block; font-size:13px; }
+.ranks .me { background:#ffffff1c; }
+summary { cursor:pointer; padding:6px 0; }
 .lesson { justify-self:center; } .say { min-height:4.5em; }
 .steps { color:var(--gold); font-weight:700; margin-bottom:-14px; }
 .skip { justify-self:center; padding:10px 20px; color:var(--pale); text-decoration:underline; text-underline-offset:4px; }
@@ -101,3 +105,4 @@ dialog > * + * { margin-top:14px; } dialog h2 { font-size:24px; margin-top:0; }
 @media (min-width:600px) { .list { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-height:480px) { .play { gap:5px; } .stats { position:absolute; right:16px; top:18px; } .tools .btn { padding:6px; } }
 @media (prefers-reduced-motion:reduce) { * { animation:none!important; transition:none!important; } }
+dialog > .btn { width:100%; }

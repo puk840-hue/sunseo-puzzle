@@ -69,6 +69,13 @@ const Engine = {
     return { cells: next, moved: best.length - 1, blank: i };
   },
 
+  // 점수: 시간이 짧고 이동이 적을수록 높다. 판이 크고 단계가 높으면 더 높고, 힌트 1번마다 10% 줄어든다(최대 50%)
+  score({ n, cols, rows, time, moves, hints, mode }) {
+    const par = n * (cols + rows), quick = par * 0.8;
+    const base = n * 100 * (par / (par + moves) + quick / (quick + time));
+    return Math.round(base * ({ challenge: 1.5, master: 2 }[mode] || 1) * Math.max(0.5, 1 - hints * 0.1));
+  },
+
   parse(text, how = 'auto') {
     let parts;
     if (how === 'line') parts = text.split(/\r?\n/);
